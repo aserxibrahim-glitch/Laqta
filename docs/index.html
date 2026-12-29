@@ -72,7 +72,7 @@ header .n{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20p
       <a class="b m" href="https://github.com/aserxibrahim-glitch/Laqta/releases/latest/download/Laqta.exe"><span lang="ar">حمّل لويندوز</span><span lang="en">Download for Windows</span></a>
       <button class="b" type="button" id="try"><span lang="ar">جرّب الحفظ</span><span lang="en">Try saving</span> <kbd>Alt+F8</kbd></button>
     </div>
-    <small><span lang="ar">الإصدار 1.3 لويندوز 10 و 11. مجاني، بدون إعلانات وبدون حساب.</span><span lang="en">Version 1.3 for Windows 10 and 11. Free, with no ads and no account.</span></small>
+    <small><span lang="ar">الإصدار 1.4 لويندوز 10 و 11. مجاني، بدون إعلانات وبدون حساب.</span><span lang="en">Version 1.4 for Windows 10 and 11. Free, with no ads and no account.</span></small>
   </div>
   <img class="pn" lang="ar" src="img/panel-ar.webp" width="800" height="1720" alt="الشريط الجانبي فوق اللعبة: المكتبة، التسجيل، الريبلاي، العلامات والجودة">
   <img class="pn" lang="en" src="img/panel-en.webp" width="800" height="1720" alt="Side panel over the game with library, recording, replay, bookmarks and quality">
@@ -122,7 +122,7 @@ header .n{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20p
 <section class="use"><div class="w">
   <div><h2><span lang="ar">خفيف على جهازك</span><span lang="en">Light on your PC</span></h2>
   <p><span lang="ar">قياس على لابتوب واحد فيه Intel و RTX 5060، والريبلاي شغال على 60 فريم ونافذة البرنامج مفتوحة. الأرقام تختلف من جهاز لجهاز، والبرنامج يعرض لك استهلاكه الفعلي.</span><span lang="en">Measured on one laptop with Intel graphics and an RTX 5060, with replay running at 60 fps and the app window open. Results vary by PC, and the app shows you its real usage.</span></p></div>
-  <dl><div><dt><span lang="ar">من المعالج، تقريبًا</span><span lang="en">CPU, about</span></dt><dd>2%</dd></div><div><dt><span lang="ar">من كرت الشاشة، تقريبًا</span><span lang="en">GPU, about</span></dt><dd>6%</dd></div></dl>
+  <dl><div><dt><span lang="ar">من المعالج، تقريبًا</span><span lang="en">CPU, about</span></dt><dd>2%</dd></div><div><dt><span lang="ar">من كرت الشاشة، تقريبًا</span><span lang="en">GPU, about</span></dt><dd>9%</dd></div></dl>
 </div></section>
 
 <style>
@@ -160,9 +160,12 @@ const F = [
   ['<path d="M12 15V4M8 7.500L12 3.500l4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/>', 'جاهز لديسكورد', 'اضغط المقطع إلى 10 أو 25 أو 50 ميجا، وينتسخ لك على طول.', 'Ready for Discord', 'Compress a clip to 10, 25 or 50 MB and it is copied for you.'],
   ['<path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/>', 'يلقى لك الحماس', 'يقترح لحظات المقطع اللي ارتفع فيها الصوت، وتقدر تحط علامات وأنت تلعب.', 'Finds the exciting part', 'It suggests moments where the sound peaks, and you can add bookmarks while playing.'],
   ['<rect x="3.500" y="3.500" width="17" height="17" rx="2.500"/><path d="M9 3.500v17M13 9h4M13 13h4"/>', 'شريط فوق اللعبة', 'تتحكم بكل شيء بدون ما تطلع من اللعبة، وما يظهر الشريط في مقاطعك.', 'A panel over your game', 'Control everything without leaving the game. The panel never appears in your clips.'],
+  ['<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/>', 'صوت كل شيء لحاله', 'مستوى للعبة ومستوى لديسكورد ومستوى للمايك، وتكتم أي واحد والتسجيل شغال.', 'Separate audio levels', 'Set the game, Discord and your mic separately, and mute any of them while recording.'],
+  ['<circle cx="12" cy="12" r="7.500"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>', 'يحفظ لحاله', 'القتلات المتتالية والموت في League of Legends و Counter-Strike 2، والموت في Path of Exile.', 'Auto clips', 'Kill streaks and deaths in League of Legends and Counter-Strike 2, and deaths in Path of Exile.'],
+  ['<path d="M4 5h16l-6.500 7.500V19l-3-1.500v-5z"/>', 'تلقى مقطعك بسرعة', 'فلتر حسب اللعبة والتاريخ والمدة والنوع.', 'Find clips fast', 'Filter by game, date, length and type.'],
 ];
 $('#f').innerHTML = F.map(([p, a, b, c, d]) => `<div><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg><h3>${two(a, c)}</h3><p>${two(b, d)}</p></div>`).join('');
-$('#k').innerHTML = [['Alt+F8', 'احفظ آخر لقطة', 'Save the last moments'], ['Alt+F7', 'ابدأ وأوقف التسجيل', 'Start and stop recording'], ['Alt+F6', 'إيقاف مؤقت للخصوصية', 'Privacy pause'], ['Alt+F5', 'علامة على اللحظة', 'Bookmark the moment'], ['Alt+X', 'الشريط الجانبي', 'Side panel']]
+$('#k').innerHTML = [['Alt+F8', 'احفظ آخر لقطة', 'Save the last moments'], ['Alt+F7', 'ابدأ وأوقف التسجيل', 'Start and stop recording'], ['Alt+F6', 'إيقاف مؤقت للخصوصية', 'Privacy pause'], ['Alt+F5', 'علامة على اللحظة', 'Bookmark the moment'], ['Alt+X', 'الشريط الجانبي', 'Side panel'], ['Alt+F11', 'اكتم المايك أو افتحه', 'Mute or unmute the mic']]
   .map(([k, a, e]) => `<div><dt>${two(a, e)}</dt><dd><kbd>${k}</kbd></dd></div>`).join('');
 const CAP = {
   library: ['مرتبة حسب اليوم واللعبة، ومعها بحث ومفضلة وتقييم. وقّف بالماوس على أي مقطع ويشتغل قدامك.', 'Sorted by day and game, with search, favorites and ratings. Hover over a clip to preview it.'],

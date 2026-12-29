@@ -39,6 +39,7 @@ The language follows Windows on first run. Change it at the top of Settings.
 | `Alt+F6` | Privacy pause |
 | `Alt+F5` | Bookmark the moment |
 | `Alt+X` | Side panel |
+| `Alt+F11` | Mute or unmute the mic |
 
 All of them can be changed in Settings.
 
