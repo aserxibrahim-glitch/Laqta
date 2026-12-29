@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	data := win.DataDir()
+	data := config.DataDir(win.DataDir())
 	lang.Set(config.Language(filepath.Join(data, "config.json")))
 	if len(os.Args) == 3 && os.Args[1] == "--ui" {
 		if err := webview.Open(os.Args[2], data); err != nil {

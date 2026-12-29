@@ -133,6 +133,9 @@ func Language(path string) string {
 }
 
 func defaultClipsDir() string {
+	if portableRoot != "" {
+		return filepath.Join(portableRoot, "Clips")
+	}
 	if v := win.VideosDir(); v != "" {
 		return filepath.Join(v, "Laqta")
 	}
@@ -225,6 +228,7 @@ func Open(path string) *Store {
 		c.Language = lang.Arabic // إعدادات من قبل إضافة الإنجليزي
 		c.VoiceVolume = -1
 		if json.Unmarshal(b, &c) == nil {
+			c.ClipsDir = loadedPath(c.ClipsDir)
 			s.cfg = c
 		} else {
 			// الملف تالف: نحتفظ بنسخة منه ونبدأ بالإعدادات الافتراضية.
@@ -249,7 +253,9 @@ func (s *Store) Update(fn func(*Config)) (old, now Config, err error) {
 	next := s.cfg.Clone()
 	fn(&next)
 	next.Normalize()
-	if err = WriteJSON(s.path, next); err != nil {
+	saved := next
+	saved.ClipsDir = storedPath(next.ClipsDir)
+	if err = WriteJSON(s.path, saved); err != nil {
 		return old, old, err
 	}
 	s.cfg = next

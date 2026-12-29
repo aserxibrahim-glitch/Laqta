@@ -51,3 +51,7 @@ All of them can be changed in Settings.
 ## Building
 
 Install Go 1.27 or newer and run `build\build.bat`. There are no external dependencies.
+
+## Portable version
+
+Download `Laqta-Portable.exe` and put it in its own folder. Settings, FFmpeg and clips are stored next to it (`LaqtaData` and `Clips`).
