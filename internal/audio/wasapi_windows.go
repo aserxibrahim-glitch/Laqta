@@ -36,19 +36,24 @@ type waveFormat struct {
 	Extra          uint16
 }
 
-// Capture يلتقط من الجهاز الافتراضي (أو deviceID) ويعيد المحاولة تلقائيًا لو تغيّرت السماعة.
-func Capture(ctx context.Context, loopback bool, deviceID string, dst *Source) {
+// Capture يلتقط من الجهاز الافتراضي (أو المختار) ويعيد المحاولة تلقائيًا لو تغيّرت السماعة.
+// ما يرجع خطأ إلا مع برنامج واحد (PID)، لو ويندوز ما يدعم فصل الصوت.
+func Capture(ctx context.Context, t Target, dst *Source) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	com.Init(com.MTA)
 	defer com.Uninit()
+	if t.PID != 0 {
+		return captureProcess(ctx, t, dst)
+	}
 	for ctx.Err() == nil {
-		capture(ctx, loopback, deviceID, dst)
+		capture(ctx, !t.Mic, t.Device, dst)
 		select {
 		case <-ctx.Done():
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+	return nil
 }
 
 func openDevice(enum uintptr, loopback bool, id string) (uintptr, error) {
@@ -118,6 +123,21 @@ func capture(ctx context.Context, loopback bool, deviceID string, dst *Source) e
 	}
 	defer com.Call(client, 11)
 
+	// لو المستخدم غيّر السماعة أو المايك الافتراضي ننتقل له.
+	return drain(ctx, capt, dst, func() error {
+		if d, err := openDevice(enum, loopback, deviceID); err == nil {
+			id := deviceIDOf(d)
+			com.Release(&d)
+			if id != current {
+				return errors.New("device changed")
+			}
+		}
+		return nil
+	})
+}
+
+// drain ينقل العينات من ويندوز إلى المصدر، وكل ثانيتين يستدعي check.
+func drain(ctx context.Context, capt uintptr, dst *Source, check func() error) error {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
 	lastCheck := time.Now()
@@ -150,15 +170,10 @@ func capture(ctx context.Context, loopback bool, deviceID string, dst *Source) e
 			}
 			com.Call(capt, 4, uintptr(frames))
 		}
-		// لو المستخدم غيّر السماعة أو المايك الافتراضي ننتقل له.
 		if now.Sub(lastCheck) > 2*time.Second {
 			lastCheck = now
-			if d, err := openDevice(enum, loopback, deviceID); err == nil {
-				id := deviceIDOf(d)
-				com.Release(&d)
-				if id != current {
-					return errors.New("device changed")
-				}
+			if err := check(); err != nil {
+				return err
 			}
 		}
 	}

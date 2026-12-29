@@ -72,7 +72,7 @@ const Player = {
     v.onloadedmetadata = () => { if (!this.c) return; if (Math.abs(v.duration - this.c.info.duration) < 1 && this.b === this.c.info.duration) { this.b = v.duration; } this.dur = v.duration; this.paint(); };
     let vol = 0.8;
     try { vol = +(localStorage.getItem('vol') ?? 0.8); } catch { /* غير متاح */ }
-    v.volume = vol; $('[data-vol]').value = vol;
+    v.volume = vol; $('[data-vol]').value = vol; fill($('[data-vol]'));
     on('[data-vol]', (e) => { v.volume = +e.target.value; v.muted = false; this.mute(); try { localStorage.setItem('vol', v.volume); } catch { /* غير متاح */ } }, 'input');
     on('[data-mute]', () => { v.muted = !v.muted; this.mute(); });
     on('[data-speed]', (e) => { v.playbackRate = +e.target.value; e.target.blur(); }, 'change');

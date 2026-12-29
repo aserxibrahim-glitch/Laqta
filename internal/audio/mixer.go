@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"io"
+	"log"
 	"math"
 	"sync"
 	"time"
@@ -26,6 +27,8 @@ type Source struct {
 	dry  bool      // المصدر ساكت حاليًا
 	t0   time.Time // لحظة الصفر
 	read int64     // كم فريم قرأ الخلّاط من البداية
+	name string    // للسجل
+	got  bool      // وصل منه صوت مسموع
 	lag  float64   // متوسط تأخر العينات عن وقتها الصحيح (بالفريمات)
 }
 
@@ -44,6 +47,15 @@ func (s *Source) Push(now time.Time, samples []float32) {
 	frames := int64(len(samples) / Channels)
 	if frames == 0 {
 		return
+	}
+	if !s.got && s.name != "" { // سطر واحد في السجل يثبت إن المصدر شغال
+		for _, v := range samples {
+			if v > 0.001 || v < -0.001 {
+				s.got = true
+				log.Printf("audio: hearing %s", s.name)
+				break
+			}
+		}
 	}
 	start := int64(now.Sub(s.t0).Seconds()*Rate) - frames
 	late := start - s.read - int64(len(s.buf)/Channels)
@@ -78,6 +90,13 @@ func (s *Source) Push(now time.Time, samples []float32) {
 	}
 }
 
+// SetGain يغيّر المستوى فورًا بدون ما ينقطع التسجيل.
+func (s *Source) SetGain(percent int) {
+	s.mu.Lock()
+	s.gain = float32(percent) / 100
+	s.mu.Unlock()
+}
+
 func (s *Source) mixInto(out []float32) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -106,10 +125,9 @@ func (s *Source) settle(now time.Time) {
 }
 
 // Pump يكتب صوت PCM 16bit بسرعة الوقت الفعلي بالضبط، مع تعبئة الصمت.
-func Pump(ctx context.Context, w io.Writer, start time.Time, sources []*Source) error {
+func (m *Mixer) Pump(ctx context.Context, w io.Writer) error {
 	tick := time.NewTicker(20 * time.Millisecond)
 	defer tick.Stop()
-	var written int64
 	var mix []float32
 	var out []byte
 	for {
@@ -118,13 +136,20 @@ func Pump(ctx context.Context, w io.Writer, start time.Time, sources []*Source) 
 			return nil
 		case <-tick.C:
 		}
-		target := int64((time.Since(start) - latency).Seconds() * Rate)
-		for target > written {
-			n := min(target-written, Rate/10)
+		target := int64((time.Since(m.start) - latency).Seconds() * Rate)
+		for {
+			m.mu.Lock()
+			n := min(target-m.written, Rate/10)
+			if n <= 0 {
+				m.mu.Unlock()
+				break
+			}
 			mix = append(mix[:0], make([]float32, n*Channels)...)
-			for _, s := range sources {
+			for _, s := range m.sources {
 				s.mixInto(mix)
 			}
+			m.written += n
+			m.mu.Unlock()
 			out = out[:0]
 			for _, v := range mix {
 				out = binary.LittleEndian.AppendUint16(out, uint16(int16(softClip(v)*32767)))
@@ -132,11 +157,12 @@ func Pump(ctx context.Context, w io.Writer, start time.Time, sources []*Source) 
 			if _, err := w.Write(out); err != nil {
 				return err
 			}
-			written += n
 		}
-		for _, s := range sources {
+		m.mu.Lock()
+		for _, s := range m.sources {
 			s.settle(time.Now())
 		}
+		m.mu.Unlock()
 	}
 }
 

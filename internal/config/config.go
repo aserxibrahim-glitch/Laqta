@@ -18,6 +18,7 @@ const (
 	KeyPause    = "pause"
 	KeyBookmark = "bookmark"
 	KeyOpen     = "open"
+	KeyMic      = "mic"
 )
 
 // GameRule تعديل المستخدم على لعبة أو برنامج معيّن (المفتاح هو اسم ملف exe).
@@ -46,7 +47,8 @@ type Config struct {
 	Cursor      bool   `json:"cursor"`
 
 	SystemAudio   bool   `json:"systemAudio"`
-	SystemVolume  int    `json:"systemVolume"`
+	SystemVolume  int    `json:"systemVolume"` // اللعبة وباقي البرامج
+	VoiceVolume   int    `json:"voiceVolume"`  // ديسكورد
 	Mic           bool   `json:"mic"`
 	MicVolume     int    `json:"micVolume"`
 	MicDevice     string `json:"micDevice"`
@@ -54,9 +56,15 @@ type Config struct {
 
 	Hotkeys map[string]string `json:"hotkeys"`
 
+	AutoClip        bool `json:"autoClip"`        // حفظ تلقائي عند أحداث اللعبة
+	AutoClipKills   int  `json:"autoClipKills"`   // كم قتلة ورا بعض، 0 = بدون
+	AutoClipDeaths  bool `json:"autoClipDeaths"`  // لما تموت
+	AutoClipSeconds int  `json:"autoClipSeconds"` // طول المقطع التلقائي
+
 	Toast          bool `json:"toast"`
 	Sound          bool `json:"sound"`
 	Autostart      bool `json:"autostart"`
+	StartHidden    bool `json:"startHidden"` // مع ويندوز: يبدأ مصغّر في الدرج
 	StorageLimitGB int  `json:"storageLimitGB"`
 
 	Games map[string]GameRule `json:"games"`
@@ -80,11 +88,18 @@ func Default() Config {
 		Cursor:        true,
 		SystemAudio:   true,
 		SystemVolume:  100,
+		VoiceVolume:   100,
 		MicVolume:     100,
 		Hotkeys:       DefaultHotkeys(),
 		Toast:         true,
 		Sound:         true,
-		Games:         map[string]GameRule{},
+		StartHidden:   true,
+
+		AutoClipKills:   3,
+		AutoClipDeaths:  true,
+		AutoClipSeconds: 30,
+
+		Games: map[string]GameRule{},
 	}
 }
 
@@ -96,6 +111,7 @@ func DefaultHotkeys() map[string]string {
 		KeyPause:    "Alt+F6",
 		KeyBookmark: "Alt+F5",
 		KeyOpen:     "Alt+X",
+		KeyMic:      "Alt+F11",
 	}
 }
 
@@ -154,6 +170,9 @@ func (c *Config) Normalize() {
 	oneOf(&c.Encoder, "auto", "auto", "nvenc", "qsv", "amf", "cpu")
 	clamp(&c.Monitor, -1, 15, -1)
 	clamp(&c.SystemVolume, 0, 200, 100)
+	clamp(&c.VoiceVolume, 0, 200, c.SystemVolume) // إعدادات قديمة: نفس مستوى الجهاز
+	clamp(&c.AutoClipKills, 0, 5, 3)
+	clamp(&c.AutoClipSeconds, 10, 300, 30)
 	clamp(&c.MicVolume, 0, 200, 100)
 	clamp(&c.AudioOffsetMs, -1000, 1000, 0)
 	clamp(&c.StorageLimitGB, 0, 100000, 0)
@@ -165,6 +184,11 @@ func (c *Config) Normalize() {
 	}
 	for k, v := range d.Hotkeys {
 		if _, ok := c.Hotkeys[k]; !ok {
+			for _, used := range c.Hotkeys { // اختصار جديد ما ياخذ مكان واحد اختاره المستخدم
+				if used == v {
+					v = ""
+				}
+			}
 			c.Hotkeys[k] = v
 		}
 	}
@@ -199,6 +223,7 @@ func Open(path string) *Store {
 	if b, err := os.ReadFile(path); err == nil {
 		c := Default()
 		c.Language = lang.Arabic // إعدادات من قبل إضافة الإنجليزي
+		c.VoiceVolume = -1
 		if json.Unmarshal(b, &c) == nil {
 			s.cfg = c
 		} else {

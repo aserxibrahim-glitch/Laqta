@@ -1,13 +1,31 @@
 'use strict';
 /* مكتبة المقاطع: الفلاتر، الشبكة، التحديد المتعدد */
 const Lib = {
-  q: '', sort: 'new', kind: '', sel: new Set(), last: null,
+  q: '', sort: 'new', kind: '', date: '', day: '', len: '', sel: new Set(), last: null,
+
+  /** فلتر التاريخ: كم يوم مرّ على المقطع بتوقيت الجهاز */
+  inDate(c) {
+    if (!this.date) return true;
+    const d = new Date(c.created), start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    if (this.date === 'day') return !this.day || start(d) === start(new Date(this.day + 'T00:00'));
+    const days = Math.round((start(new Date()) - start(d)) / 864e5);
+    return { today: days === 0, yesterday: days === 1, week: days < 7, month: days < 30 }[this.date];
+  },
+
+  inLength(c) {
+    const s = c.info.duration, [a, b] = { short: [0, 30.5], mid: [30.5, 60.5], long: [60.5, 300.5], huge: [300.5, Infinity] }[this.len] || [0, Infinity];
+    return !this.len || (s >= a && s < b);
+  },
+
+  active() { return !!(this.q || this.kind || this.date || this.len); },
+  clear() { Object.assign(this, { q: '', kind: '', date: '', day: '', len: '' }); this.render(); },
 
   filtered() {
     const f = S.view.filter, q = this.q.trim().toLowerCase();
     const list = S.clips.filter((c) =>
       (f === 'all' || (f === 'fav' ? c.fav : c.game === f.slice(2))) &&
       (!this.kind || (this.kind === 'rated' ? c.rating > 0 : c.kind === this.kind)) &&
+      this.inDate(c) && this.inLength(c) &&
       (!q || c.title.toLowerCase().includes(q) || gameName(c.game).toLowerCase().includes(q)));
     const by = { new: null, old: (a, b) => new Date(a.created) - new Date(b.created), rating: (a, b) => (b.rating || 0) - (a.rating || 0), big: (a, b) => b.size - a.size, long: (a, b) => b.info.duration - a.info.duration }[this.sort];
     return by ? [...list].sort(by) : list;
@@ -17,18 +35,35 @@ const Lib = {
 
   render() {
     const v = $('#view');
+    const pick = (name, label, opts) => `<select class="field" data-f="${name}" aria-label="${label}">${opts.map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}</select>`;
+    const games = [...new Set(S.clips.map((c) => c.game))].sort((x, y) => gameName(x).localeCompare(gameName(y)));
+    if (S.view.filter.startsWith('g:') && !games.includes(S.view.filter.slice(2))) games.push(S.view.filter.slice(2));
     v.innerHTML = `<div class="tools"><h1></h1>
-      <input class="field search" type="search" placeholder="${tr('ابحث بالاسم')}" aria-label="${tr('ابحث بالاسم')}" value="${esc(this.q)}">
-      <select class="field" data-kind aria-label="${tr('النوع')}"><option value="">${tr('كل الأنواع')}</option><option value="replay">${tr('ريبلاي')}</option><option value="recording">${tr('تسجيل')}</option><option value="trim">${tr('مقصوص')}</option><option value="export">${tr('مضغوط')}</option><option value="rated">${tr('عليه تقييم')}</option></select>
-      <select class="field" data-sort aria-label="${tr('الترتيب')}"><option value="new">${tr('الأحدث')}</option><option value="old">${tr('الأقدم')}</option><option value="rating">${tr('الأعلى تقييمًا')}</option><option value="big">${tr('الأكبر حجمًا')}</option><option value="long">${tr('الأطول')}</option></select>
+      <input class="field search" type="search" placeholder="${tr('ابحث بالاسم أو اللعبة')}" aria-label="${tr('ابحث بالاسم أو اللعبة')}" value="${esc(this.q)}">
       <button class="btn icon" data-folder title="${tr('افتح مجلد المقاطع')}" aria-label="${tr('افتح مجلد المقاطع')}">${icon('folder')}</button></div>
+      <div class="filters">
+        ${pick('game', tr('اللعبة'), [['all', tr('كل الألعاب')], ...(S.view.filter === 'fav' ? [['fav', tr('المفضلة')]] : []), ...games.map((g) => ['g:' + g, gameName(g)])])}
+        ${pick('date', tr('التاريخ'), [['', tr('أي وقت')], ['today', tr('اليوم')], ['yesterday', tr('أمس')], ['week', tr('آخر 7 أيام')], ['month', tr('آخر 30 يوم')], ['day', tr('يوم محدد…')]])}
+        <input class="field" type="date" data-day value="${this.day}" aria-label="${tr('اليوم المحدد')}" ${this.date === 'day' ? '' : 'hidden'}>
+        ${pick('len', tr('المدة'), [['', tr('أي مدة')], ['short', tr('لين 30 ثانية')], ['mid', tr('30 ثانية إلى دقيقة')], ['long', tr('دقيقة إلى 5')], ['huge', tr('أطول من 5 دقائق')]])}
+        ${pick('kind', tr('النوع'), [['', tr('كل الأنواع')], ['replay', tr('ريبلاي')], ['recording', tr('تسجيل')], ['trim', tr('مقصوص')], ['export', tr('مضغوط')], ['rated', tr('عليه تقييم')]])}
+        <button class="btn plain" data-clearf hidden>${icon('x')} ${tr('امسح الفلاتر')}</button>
+        ${pick('sort', tr('الترتيب'), [['new', tr('الأحدث')], ['old', tr('الأقدم')], ['rating', tr('الأعلى تقييمًا')], ['big', tr('الأكبر حجمًا')], ['long', tr('الأطول')]])}</div>
       <div class="tools" data-selbar hidden><b data-seln></b><button class="btn" data-selall>${tr('حدد الكل')}</button><button class="btn danger" data-seldel>${icon('trash')} ${tr('حذف المحدد')}</button><button class="btn" data-selno>${tr('إلغاء التحديد')}</button></div>
       <div data-list></div>`;
     $('.search', v).oninput = (e) => { this.q = e.target.value; this.list(); };
-    const k = $('[data-kind]', v), s = $('[data-sort]', v);
-    k.value = this.kind; s.value = this.sort;
-    k.onchange = () => { this.kind = k.value; this.list(); };
-    s.onchange = () => { this.sort = s.value; this.list(); };
+    $$('[data-f]', v).forEach((el) => {
+      const f = el.dataset.f;
+      el.value = f === 'game' ? S.view.filter : this[f];
+      el.onchange = () => {
+        if (f === 'game') return void go('lib', el.value);
+        this[f] = el.value;
+        if (f === 'date') { const d = $('[data-day]', v); d.hidden = this.date !== 'day'; if (!d.hidden) d.focus(); }
+        this.list();
+      };
+    });
+    $('[data-day]', v).onchange = (e) => { this.day = e.target.value; this.list(); };
+    $('[data-clearf]', v).onclick = () => this.clear();
     $('[data-folder]', v).onclick = () => attempt(() => act('folder'));
     $('[data-selall]', v).onclick = () => { this.filtered().forEach((c) => this.sel.add(c.id)); this.paint(); };
     $('[data-selno]', v).onclick = () => { this.sel.clear(); this.paint(); };
@@ -46,8 +81,10 @@ const Lib = {
     const list = this.filtered();
     const total = list.reduce((a, c) => a + c.size, 0);
     $('.tools h1').innerHTML = `${esc(this.title())} <small>${count(list.length)}${list.length ? ' · <span class="num">' + bytes(total) + '</span>' : ''}</small>`;
+    $('[data-clearf]').hidden = !this.active();
+    $$('[data-f]').forEach((el) => el.classList.toggle('on', el.dataset.f !== 'sort' && !['', 'all'].includes(el.value)));
     // المقطع يبان مكانه من لحظة ما تضغط الاختصار
-    const soon = S.state.saving && this.sort === 'new' && !this.q && !this.kind && ['all', 'g:' + S.state.folder].includes(S.view.filter) ? this.pending() : '';
+    const soon = S.state.saving && this.sort === 'new' && !this.active() && ['all', 'g:' + S.state.folder].includes(S.view.filter) ? this.pending() : '';
     if (!list.length && !soon) { box.innerHTML = this.empty(); return this.paint(); }
     let html = soon, day = soon ? tr('اليوم') : null, open = !!soon;
     const dated = this.sort === 'new' || this.sort === 'old';
@@ -60,6 +97,9 @@ const Lib = {
       html += this.card(c);
     }
     box.innerHTML = html + '</div>';
+    // أحدث مقطع يطلع أكبر من الباقي
+    const first = $('.grid', box);
+    first.classList.toggle('lead', this.sort === 'new' && first.children.length >= 3);
     this.paint();
   },
 
@@ -75,7 +115,7 @@ const Lib = {
     const name = auto ? gameName(c.game) : c.title;
     const meta = [timeName(d), auto || S.view.filter.startsWith('g:') ? '' : esc(gameName(c.game)), `<span class="num" dir="ltr">${bytes(c.size)}</span>`].filter(Boolean).join(' · ');
     return `<article class="card" data-id="${c.id}">
-      <div class="shot"><img loading="lazy" src="/thumb/${c.id}?v=${c.modTime}" alt="">
+      <div class="shot"><img loading="lazy" src="/thumb/${c.id}?s=800&v=${c.modTime}" alt="">
         <button class="check" data-check aria-label="${tr('تحديد')}">${icon('check')}</button>
         <button class="fav ${c.fav ? 'on' : ''}" data-fav aria-label="${tr('المفضلة')}" aria-pressed="${!!c.fav}">${icon('star')}</button>
         ${c.kind && c.kind !== 'replay' ? `<span class="badge kind">${tr(KINDS[c.kind] || '')}</span>` : ''}
@@ -86,7 +126,7 @@ const Lib = {
 
   empty() {
     const f = S.view.filter;
-    if (this.q || this.kind) return `<div class="empty">${icon('all')}<b>${tr('ما فيه نتائج')}</b><span>${tr('جرّب كلمة ثانية أو غيّر الفلتر.')}</span></div>`;
+    if (this.active()) return `<div class="empty">${icon('all')}<b>${tr('ما فيه نتائج')}</b><span>${tr('جرّب كلمة ثانية أو وسّع الفلاتر.')}</span><button class="btn line" data-clearf2>${tr('امسح الفلاتر')}</button></div>`;
     if (f === 'fav') return `<div class="empty">${icon('star')}<b>${tr('المفضلة فاضية')}</b><span>${tr('اضغط النجمة على أي مقطع يعجبك ويطلع هنا.')}</span></div>`;
     const k = S.config.hotkeys.save;
     return `<div class="empty">${icon('replay')}<b>${tr('ما عندك مقاطع للحين')}</b><span>${tr('العب عادي، ولما تصير لقطة حلوة اضغط')} ${k ? `<kbd dir="ltr">${esc(k)}</kbd>` : tr('زر الحفظ فوق')} ${tr('وتنحفظ آخر')} ${length(S.config.replaySeconds)}.</span></div>`;
@@ -104,6 +144,7 @@ const Lib = {
   },
 
   click(e) {
+    if (e.target.closest('[data-clearf2]')) return void this.clear();
     const card = e.target.closest('.card');
     if (!card?.dataset.id) return;
     const id = card.dataset.id;

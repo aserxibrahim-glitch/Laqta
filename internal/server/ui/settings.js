@@ -34,16 +34,25 @@ const Settings = {
     const set = (t, d, ctl, cls = '') => `<div class="set"><div><b>${t}</b>${d ? `<small class="${cls}">${d}</small>` : ''}</div>${ctl}</div>`;
     const slide = (key, max = 200) => `<div class="slider"><input type="range" min="0" max="${max}" step="5" value="${c[key]}" data-range-key="${key}" aria-label="${tr('المستوى')}"><output>${c[key]}%</output></div>`;
     const durs = [15, 30, 60, 120, 300, 600];
-    const keys = [['save', tr('احفظ آخر لقطة')], ['record', tr('ابدأ وأوقف التسجيل')], ['pause', tr('إيقاف مؤقت للخصوصية'), tr('يوقف الالتقاط بالكامل لين تكمّله.')], ['bookmark', tr('حط علامة على اللحظة'), tr('تطلع على شريط الوقت لما تفتح المقطع.')], ['open', tr('الشريط الجانبي'), tr('يطلع فوق اللعبة ويختفي بنفس الاختصار.')]];
+    const keys = [['save', tr('احفظ آخر لقطة')], ['record', tr('ابدأ وأوقف التسجيل')], ['pause', tr('إيقاف مؤقت للخصوصية'), tr('يوقف الالتقاط بالكامل لين تكمّله.')], ['bookmark', tr('حط علامة على اللحظة'), tr('تطلع على شريط الوقت لما تفتح المقطع.')], ['open', tr('الشريط الجانبي'), tr('يطلع فوق اللعبة ويختفي بنفس الاختصار.')], ['mic', tr('اكتم المايك أو افتحه'), tr('يشتغل فورًا والتسجيل مستمر.')]];
+    const head = (id, t) => `</section><section class="group" id="s-${id}"><h2>${t}</h2>`;
+    const parts = [['replay', tr('الريبلاي')], ['auto', tr('الحفظ التلقائي')], ['quality', tr('الجودة')], ['audio', tr('الصوت')], ['keys', tr('الاختصارات')], ['store', tr('التخزين')], ['games', tr('الألعاب')], ['general', tr('عام')]];
 
     v.innerHTML = `<div class="settings"><h1>${tr('الإعدادات')}</h1>
-      ${set(tr('لغة البرنامج'), '', seg('language', [['ar', 'العربية'], ['en', 'English']]))}
-      <h2>${tr('الريبلاي')}</h2>
+      <nav class="jump" aria-label="${tr('أقسام الإعدادات')}">${parts.map(([id, t]) => `<button data-jump="${id}">${t}</button>`).join('')}</nav>
+      <section class="group" id="s-replay"><h2>${tr('الريبلاي')}</h2>
       ${set(tr('الريبلاي الفوري'), tr('يحتفظ بآخر لحظات طول الوقت، وما يحفظ شيء إلا لما تضغط الاختصار.'), sw('replayEnabled', tr('الريبلاي الفوري')))}
       ${set(tr('مدة الكليب'), '', `<select class="field" data-sel="replaySeconds" data-num>${(durs.includes(c.replaySeconds) ? durs : [...durs, c.replaySeconds].sort((a, b) => a - b)).map((d) => `<option value="${d}" ${d === c.replaySeconds ? 'selected' : ''}>${length(d)}</option>`).join('')}<option value="custom">${tr('مدة ثانية…')}</option></select>`)}
       ${set(tr('متى يشتغل'), c.replayMode === 'games' ? tr('يرتاح تمامًا وأنت على سطح المكتب، ويشتغل أول ما تفتح لعبة.') : tr('يشتغل دايمًا. كليبات سطح المكتب تروح لمجلد لحالها.'), seg('replayMode', [['always', tr('دايمًا')], ['games', tr('مع الألعاب فقط')]]))}
 
-      <h2>${tr('الجودة')}</h2>
+      ${head('auto', tr('الحفظ التلقائي'))}
+      ${set(tr('يحفظ اللحظات المهمة لحاله'), tr('اللعبة نفسها تبلّغ البرنامج باللحظة، وما نقرأ ذاكرتها أبدًا.'), sw('autoClip', tr('يحفظ اللحظات المهمة لحاله')))}
+      ${c.autoClip ? `${set(tr('قتلات ورا بعض'), tr('ينحفظ لما توصل لهذا العدد، وبين كل قتلة والثانية أقل من 10 ثواني.'), seg('autoClipKills', [[0, tr('بدون')], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']]))}
+      ${set(tr('لما تموت'), '', sw('autoClipDeaths', tr('لما تموت')))}
+      ${set(tr('طول المقطع التلقائي'), tr('ما يتعدى مدة الكليب، ويطول لحاله لو التتابع أطول.'), seg('autoClipSeconds', [[15, tr('15ث')], [30, tr('30ث')], [60, tr('1د')], [120, tr('2د')]]))}` : ''}
+      <dl class="support"><dt>League of Legends</dt><dd>${tr('القتلات والموت')}</dd><dt>Counter-Strike 2</dt><dd>${tr('القتلات والموت، ويحتاج تعيد تشغيل اللعبة أول مرة')}</dd><dt>Path of Exile 1 / 2</dt><dd>${tr('الموت فقط، وينحسب موت اللي معك في البارتي')}</dd></dl>
+
+      ${head('quality', tr('الجودة'))}
       ${set(tr('الدقة'), '', seg('resolution', [['native', tr('دقة الشاشة')], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p']]))}
       ${set(tr('الفريمات'), '', seg('fps', [[30, '30'], [60, '60'], [120, '120']]))}
       ${set(tr('الجودة'), `${tr('الكليب الواحد تقريبًا')} <span class="num" dir="ltr">${bytes(e.clip)}</span>${tr('، وساعة التسجيل')} <span class="num" dir="ltr">${bytes(e.hour)}</span>`, seg('quality', [['low', tr('خفيفة')], ['medium', tr('متوسطة')], ['high', tr('عالية')], ['ultra', tr('فائقة')], ['custom', tr('مخصصة')]]))}
@@ -54,32 +63,35 @@ const Settings = {
       ${set(tr('الشاشة'), tr('التلقائي يلحق الشاشة اللي فيها اللعبة.'), `<select class="field" data-sel="monitor" data-num><option value="-1">${tr('تلقائي')}</option>${S.boot.monitors.map((m) => `<option value="${m.index}" ${m.index === c.monitor ? 'selected' : ''}>${tr('شاشة')} ${m.index + 1} (${m.w}×${m.h})</option>`).join('')}</select>`)}
       ${set(tr('إظهار مؤشر الماوس'), '', sw('cursor', tr('إظهار مؤشر الماوس')))}
 
-      <h2>${tr('الصوت')}</h2>
-      ${set(tr('صوت الجهاز'), tr('اللعبة والمكالمات وكل شيء تسمعه.'), (c.systemAudio ? slide('systemVolume') : '') + sw('systemAudio', tr('صوت الجهاز')))}
+      ${head('audio', tr('الصوت'))}
+      ${set(tr('صوت الجهاز'), tr('اللعبة والمكالمات وكل شيء تسمعه.'), sw('systemAudio', tr('صوت الجهاز')))}
+      ${c.systemAudio ? set(tr('مستوى اللعبة'), tr('وباقي البرامج. مستوى التسجيل فقط، وما يغيّر اللي تسمعه.'), slide('systemVolume')) + set(tr('مستوى ديسكورد'), st.engine.voice === 'unsupported' ? tr('نسخة ويندوز عندك ما تدعم فصل صوت ديسكورد، فيمشي مع مستوى اللعبة.') : tr('أصوات أصحابك. حطه 0 لو ما تبيهم في المقطع.'), slide('voiceVolume'), st.engine.voice === 'unsupported' ? 'err' : '') : ''}
       ${set(tr('المايك'), c.mic ? tr('صوتك ينسجل مع المقاطع.') : tr('مقفل، صوتك ما ينسجل.'), (c.mic ? slide('micVolume') : '') + sw('mic', tr('المايك')))}
       ${c.mic ? set(tr('أي مايك'), '', `<select class="field" data-sel="micDevice"><option value="">${tr('الافتراضي في ويندوز')}</option>${(S.boot.mics || []).map((m) => `<option value="${esc(m.id)}" ${m.id === c.micDevice ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>`) : ''}
       ${set(tr('تأخير الصوت'), tr('حرّكه فقط لو لاحظت الصوت سابق الصورة أو متأخر عنها.'), `<div class="slider"><input type="range" min="-300" max="300" step="10" value="${c.audioOffsetMs}" data-range-key="audioOffsetMs" data-unit=" ms" aria-label="${tr('تأخير الصوت')}"><output style="min-width:60px">${c.audioOffsetMs} ms</output></div>`)}
 
-      <h2>${tr('الاختصارات')}</h2>
+      ${head('keys', tr('الاختصارات'))}
       ${keys.map(([k, t, d]) => { const er = st.keyErrors?.[k]; return set(t, er ? esc(er) : d || '', `<button class="btn icon" data-clear="${k}" title="${tr('بدون اختصار')}" aria-label="${tr('امسح الاختصار')}" ${c.hotkeys[k] ? '' : 'disabled'}>${icon('x')}</button><button class="btn key" data-key="${k}">${esc(c.hotkeys[k]) || tr('بدون')}</button>`, er ? 'err' : ''); }).join('')}
 
-      <h2>${tr('الحفظ')}</h2>
+      ${head('store', tr('التخزين'))}
       <div class="set"><div><b>${tr('مجلد المقاطع')}</b><small class="path">${esc(c.clipsDir)}</small></div><button class="btn" data-pick>${icon('folder')} ${tr('غيّره')}</button></div>
       ${set(tr('حد المساحة'), c.storageLimitGB ? `${tr('المستخدم')} <span class="num" dir="ltr">${bytes(S.clips.reduce((a, x) => a + x.size, 0))}</span>. ${tr('ننبّهك لما يبقى 10%، ولما يمتلي ينحذف الأقدم نهائيًا. المفضلة واللي عليها تقييم ما تنحذف أبدًا.')}` : `${tr('بدون حد. المتبقي في القرص')} <span class="num" dir="ltr">${bytes(Math.max(st.diskFree, 0))}</span>`, `<select class="field" data-sel="storageLimitGB" data-num>${[0, 20, 50, 100, 200, 500].concat([0, 20, 50, 100, 200, 500].includes(c.storageLimitGB) ? [] : [c.storageLimitGB]).map((g) => `<option value="${g}" ${g === c.storageLimitGB ? 'selected' : ''}>${g ? g + ' GB' : tr('بدون حد')}</option>`).join('')}</select>`)}
 
-      <h2>${tr('الألعاب')}</h2>
+      ${head('games', tr('الألعاب'))}
       <p class="set" style="min-height:0"><span><small>${tr('البرنامج يعرف الألعاب لحاله. لو غلط بشيء عدّله هنا. تطلع هنا البرامج اللي فتحتها وهو شغال.')}</small></span></p>
       <div class="apps" data-apps></div>
 
-      <h2>${tr('عام')}</h2>
-      ${set(tr('يشتغل مع بداية ويندوز'), tr('يفتح بالخلفية بدون نافذة.'), sw('autostart', tr('يشتغل مع بداية ويندوز')))}
+      ${head('general', tr('عام'))}
+      ${set(tr('لغة البرنامج'), '', seg('language', [['ar', 'العربية'], ['en', 'English']]))}
+      ${set(tr('يشتغل مع بداية ويندوز'), tr('يبدأ الريبلاي لحاله أول ما يشتغل الجهاز.'), sw('autostart', tr('يشتغل مع بداية ويندوز')))}
+      ${c.autostart ? set(tr('يبدأ مصغّر في الدرج'), c.startHidden ? tr('أيقونة جنب الساعة فقط، بدون نافذة.') : tr('تطلع لك نافذة المكتبة مع بداية ويندوز.'), sw('startHidden', tr('يبدأ مصغّر في الدرج'))) : ''}
       ${set(tr('اختصار البرنامج'), tr('يحطه على سطح المكتب وفي قائمة ابدأ.'), `<button class="btn" data-short>${tr('حط اختصار')}</button>`)}
       ${set(tr('إشعار فوق اللعبة'), tr('يطلع لك أنت فقط، وما يظهر في الكليب.'), sw('toast', tr('إشعار فوق اللعبة')))}
       ${set(tr('صوت تأكيد الحفظ'), '', sw('sound', tr('صوت تأكيد الحفظ')))}
       ${set(tr('إغلاق البرنامج بالكامل'), tr('إغلاق النافذة يخليه شغال بالخلفية. هذا يوقف كل شيء.'), `<button class="btn danger" data-quit>${tr('أغلقه')}</button>`)}
-      <p style="color:var(--faint);font-size:12px;padding-top:18px">${tr('لقطة')} ${esc(S.boot.version)} · ${esc([...new Set((S.boot.gpus || []).map((g) => g.name))].join(tr('، ')))}</p></div>`;
+      <p style="color:var(--faint);font-size:12px;padding-top:18px">${tr('لقطة')} ${esc(S.boot.version)} · ${esc([...new Set((S.boot.gpus || []).map((g) => g.name))].join(tr('، ')))}</p></section></div>`;
 
-    $$('[data-seg]', v).forEach((b) => { b.onclick = () => this.save({ [b.dataset.seg]: b.dataset.seg === 'fps' ? +b.dataset.val : b.dataset.val }); });
+    $$('[data-seg]', v).forEach((b) => { b.onclick = () => this.save({ [b.dataset.seg]: ['fps', 'autoClipKills', 'autoClipSeconds'].includes(b.dataset.seg) ? +b.dataset.val : b.dataset.val }); });
     $$('[data-sw]', v).forEach((b) => { b.onchange = () => this.save({ [b.dataset.sw]: b.checked }); });
     $$('[data-sel]', v).forEach((b) => { b.onchange = () => (b.value === 'custom' ? this.customDuration(b) : this.save({ [b.dataset.sel]: 'num' in b.dataset ? +b.value : b.value })); });
     $$('[data-range-key]', v).forEach((b) => { b.oninput = () => { b.nextElementSibling.textContent = b.value + (b.dataset.unit || '%'); }; b.onchange = () => this.save({ [b.dataset.rangeKey]: +b.value }); });
@@ -94,7 +106,19 @@ const Settings = {
       document.body.innerHTML = `<div class="empty" style="padding-top:38vh"><b>${tr('انقفل البرنامج')}</b><span>${tr('تقدر تسكّر هذي النافذة.')}</span></div>`;
       setTimeout(() => window.close(), 700);
     };
+    fillAll(v);
     v.scrollTop = top;
+    const tabs = $$('[data-jump]', v), bar = $('.jump', v);
+    const spy = () => {
+      const edge = v.getBoundingClientRect().top + bar.offsetHeight + 40;
+      let now = tabs[0];
+      for (const t of tabs) if ($('#s-' + t.dataset.jump).getBoundingClientRect().top <= edge) now = t;
+      if (v.scrollTop + v.clientHeight >= v.scrollHeight - 4) now = tabs.at(-1);
+      tabs.forEach((t) => { t.classList.toggle('on', t === now); t.toggleAttribute('aria-current', t === now); });
+    };
+    tabs.forEach((t) => { t.onclick = () => { v.scrollTop += $('#s-' + t.dataset.jump).getBoundingClientRect().top - v.getBoundingClientRect().top - bar.offsetHeight - 8; }; });
+    v.onscroll = () => (S.view.name === 'settings' ? spy() : (v.onscroll = null));
+    spy();
     this.apps();
   },
 
@@ -116,6 +140,13 @@ const Settings = {
     sel.replaceWith(i); i.focus(); i.select();
   },
 
+  /** اختصارات معروفة لبرامج ثانية، ما يبلّغ عنها ويندوز لأنها ما تحجزها عنده */
+  taken(combo) {
+    if (/^Alt\+(Z|R|F1|F2|F3|F9|F10|F12)$/.test(combo)) return 'NVIDIA App';
+    if (/^(Alt\+(F4|Tab|Escape|Space)|Ctrl\+(Shift\+)?Escape|Ctrl\+[ACVXZYSF]|PrintScreen|Alt\+PrintScreen)$/i.test(combo)) return tr('ويندوز');
+    return '';
+  },
+
   /** ينتظر المستخدم يضغط الاختصار الجديد */
   record(btn) {
     if (this.recording) return;
@@ -129,10 +160,23 @@ const Settings = {
       this.recording = false;
       await act('keys-on').catch(() => {});
       if (!combo) return this.render();
-      const other = Object.entries(S.config.hotkeys).find(([k, x]) => x === combo && k !== btn.dataset.key);
-      if (other) { toast(tr('هذا الاختصار مستخدم لشيء ثاني في البرنامج'), { bad: true }); return this.render(); }
-      await this.save({ hotkeys: { [btn.dataset.key]: combo } });
-      setTimeout(() => S.view.name === 'settings' && this.render(), 350);
+      const mine = btn.dataset.key, old = S.config.hotkeys[mine] || '', keys = { [mine]: combo };
+      const other = Object.entries(S.config.hotkeys).find(([k, x]) => x === combo && k !== mine);
+      const known = this.taken(combo);
+      if (other) {
+        const name = $(`[data-key="${other[0]}"]`).closest('.set').querySelector('b').textContent;
+        if (!await confirmBox({ title: `${combo} ${tr('مستخدم في لقطة')}`, text: `${tr('الاختصار الآن لـ')} «${name}». ${old ? tr('تبي تبدّل بينهم؟') : tr('تبي تنقله هنا؟')}`, yes: old ? tr('بدّلهم') : tr('انقله'), danger: false })) return this.render();
+        keys[other[0]] = old;
+      } else if (known && !await confirmBox({ title: `${combo} ${tr('مستخدم في')} ${known}`, text: tr('لو كمّلت يمكن يشتغلون الاثنين مع بعض، أو يوقف الثاني.'), yes: tr('استخدمه بأي حال'), danger: false })) return this.render();
+      await this.save({ hotkeys: keys });
+      setTimeout(async () => { // ويندوز يرد لو الاختصار محجوز، وقتها نرجّع القديم
+        const why = (await api('GET', 'boot').catch(() => null))?.state.keyErrors?.[mine];
+        if (why) {
+          toast(`${combo}: ${why}. ${tr('رجّعنا اختصارك السابق.')}`, { bad: true });
+          await this.save({ hotkeys: other ? { [mine]: old, [other[0]]: combo } : { [mine]: old } });
+        }
+        if (S.view.name === 'settings') this.render();
+      }, 350);
     };
     const cancel = () => stop();
     const key = (e) => {

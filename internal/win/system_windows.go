@@ -105,6 +105,30 @@ func Alive(pid uint32) bool {
 	return syscall.GetExitCodeProcess(h, &code) == nil && code == 259
 }
 
+// RootProcess أول عملية من هذي البرامج أبوها مو منها، 0 لو مو شغالة.
+func RootProcess(names map[string]bool) uint32 {
+	snap, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return 0
+	}
+	defer syscall.CloseHandle(snap)
+	parent, order := map[uint32]uint32{}, []uint32{}
+	var e syscall.ProcessEntry32
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = syscall.Process32First(snap, &e); err == nil; err = syscall.Process32Next(snap, &e) {
+		if names[strings.ToLower(syscall.UTF16ToString(e.ExeFile[:]))] {
+			parent[e.ProcessID] = e.ParentProcessID
+			order = append(order, e.ProcessID)
+		}
+	}
+	for _, id := range order {
+		if _, inside := parent[parent[id]]; !inside {
+			return id
+		}
+	}
+	return 0
+}
+
 func processPath(pid uint32) string {
 	h, err := syscall.OpenProcess(processQueryLimited, false, pid)
 	if err != nil {
@@ -433,7 +457,8 @@ func PickFolder(title string) (string, error) {
 
 const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
-func SetAutostart(on bool) error {
+// SetAutostart يسجّل البرنامج مع بداية ويندوز. hidden: يبدأ في الدرج بدون نافذة.
+func SetAutostart(on, hidden bool) error {
 	var k syscall.Handle
 	kp, _ := syscall.UTF16PtrFromString(runKey)
 	if err := syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, kp, 0, syscall.KEY_SET_VALUE, &k); err != nil {
@@ -448,7 +473,11 @@ func SetAutostart(on bool) error {
 	if err != nil {
 		return err
 	}
-	val, err := syscall.UTF16FromString(`"` + self + `" --tray`)
+	mode := "--window"
+	if hidden {
+		mode = "--tray"
+	}
+	val, err := syscall.UTF16FromString(`"` + self + `" ` + mode)
 	if err != nil {
 		return err
 	}

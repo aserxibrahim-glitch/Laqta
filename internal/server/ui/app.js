@@ -18,7 +18,7 @@ async function loadClips() {
   const list = await attempt(() => api('GET', 'clips'));
   if (!list) return;
   S.clips = list;
-  renderNav();
+  renderNav(); renderUsage();
   if (S.view.name === 'lib' && S.state.engine.state !== 'setup') Lib.list();
 }
 
@@ -57,7 +57,7 @@ function renderBar() {
     <button class="btn icon" data-a="pause" title="${e.paused ? tr('كمّل') : tr('إيقاف مؤقت')} ${esc(c.hotkeys.pause)}" aria-label="${e.paused ? tr('كمّل الالتقاط') : tr('إيقاف مؤقت')}" ${e.state === 'setup' ? 'disabled' : ''}>${icon(e.paused ? 'play' : 'pause')}</button>
     <button class="btn ${rec ? 'danger main' : 'line'}" data-a="record" ${e.state === 'setup' || (e.paused && !rec) ? 'disabled' : ''}>${icon(rec ? 'stop' : 'rec')} ${rec ? tr('أوقف واحفظ') : tr('ابدأ التسجيل')} ${k('record')}</button>
     <button class="btn main" data-a="save" ${can && !S.state.saving ? '' : 'disabled'}>${icon('replay')} ${S.state.saving ? tr('يحفظ…') : tr('احفظ آخر ') + length(c.replaySeconds)} ${k('save')}</button>
-    <div id="buffer" class="${rec ? 'rec' : ''}"><i></i></div>`;
+    <div id="buffer" class="reel ${rec ? 'rec' : ''}"><i></i></div>`;
   const key = html.replace(/<span class="num">.*?<\/span>/, '');
   if (key !== renderBar.key) {
     const focus = document.activeElement?.dataset?.a, w = $('#buffer i')?.style.width;
@@ -72,8 +72,10 @@ function renderBar() {
 }
 
 function renderUsage() {
-  const u = S.state.usage, on = ['running'].includes(S.state.engine.state), p = (x) => (x < 0 ? tr('غير متاح') : Math.round(x) + '%');
-  $('#usage').innerHTML = `<h3>${tr('استهلاك البرنامج')}</h3><span>${tr('المعالج')}</span><b>${on || u.appCpu ? u.appCpu.toFixed(1) + '%' : '0%'}</b><span>${tr('الذاكرة')}</span><b>${Math.round(u.appRam / 1048576)} MB</b><span>${tr('كرت الشاشة')}</span><b>${p(u.appGpu)}</b><span>${tr('مرمّز الفيديو')}</span><b>${p(u.encoder)}</b>`;
+  const u = S.state.usage, on = S.state.engine.state === 'running', p = (x) => (x < 0 ? tr('غير متاح') : Math.round(x) + '%');
+  const full = storage(S.clips, S.config, S.state);
+  $('#usage').innerHTML = `${meter(full)}
+    <div class="stat"><span>${tr('الذاكرة')}</span><b>${Math.round(u.appRam / 1048576)} MB</b><span>${tr('المعالج')}</span><b>${on || u.appCpu ? u.appCpu.toFixed(1) + '%' : '0%'}</b><span>${tr('كرت الشاشة')}</span><b>${p(u.appGpu)}</b><span>${tr('مرمّز الفيديو')}</span><b>${p(u.encoder)}</b></div>`;
 }
 
 function renderJobs() {
@@ -121,6 +123,7 @@ function onState(st) {
   const setup = st.engine.state === 'setup';
   if (setup && JSON.stringify(old.download) !== JSON.stringify(st.download)) Setup.render();
   if (!setup && old.engine.state === 'setup') { S.view = { name: 'lib', filter: 'all' }; go('lib', 'all'); loadClips(); }
+  if (st.mic !== S.config.mic) { S.config.mic = st.mic; if (S.view.name === 'settings') Settings.render(); } // انكتم بالاختصار
   renderBar(); renderUsage(); renderJobs();
   if (old.folder !== st.folder) renderNav();
   if (old.libRev !== st.libRev) loadClips();

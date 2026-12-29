@@ -15,6 +15,7 @@ import (
 
 	"laqta/internal/capture"
 	"laqta/internal/config"
+	"laqta/internal/events"
 	"laqta/internal/ffmpeg"
 	"laqta/internal/games"
 	"laqta/internal/lang"
@@ -22,7 +23,7 @@ import (
 	"laqta/internal/win"
 )
 
-const Version = "1.3.0"
+const Version = "1.4.0"
 
 // Download حالة تحميل محرك الفيديو.
 type Download struct {
@@ -46,6 +47,7 @@ type State struct {
 	Saving     bool              `json:"saving"`
 	Notice     *Notice           `json:"notice,omitempty"`
 	Nav        *Nav              `json:"nav,omitempty"`
+	Mic        bool              `json:"mic"` // يتغير بالاختصار والواجهة مفتوحة
 }
 
 // Nav طلب من الشريط الجانبي: افتح صفحة معيّنة في النافذة الكبيرة.
@@ -147,6 +149,20 @@ func (a *App) Start() {
 	go a.trayLoop()
 	go a.memoryLoop()
 	go a.checkStorage()
+	go (&events.Watcher{Data: a.Data, Game: a.Tracker.Game, OnMoment: a.onMoment,
+		Options: func() events.Options {
+			c := a.Cfg.Get()
+			return events.Options{On: c.AutoClip, Kills: c.AutoClipKills, Deaths: c.AutoClipDeaths}
+		},
+		OnSetup: func(game string) {
+			a.toast(1, "الحفظ التلقائي جاهز", fmt.Sprintf(lang.T("أعد تشغيل %s مرة وحدة حتى يبدأ"), game), "")
+		},
+	}).Run(a.ctx)
+	if c := a.Cfg.Get(); c.Autostart { // يصحّح المسار لو انتقل البرنامج لمجلد ثاني
+		if err := win.SetAutostart(true, c.StartHidden); err != nil {
+			log.Printf("autostart: %v", err)
+		}
+	}
 }
 
 // ---------- الأوامر ----------
@@ -163,6 +179,8 @@ func (a *App) onKey(name string) {
 		a.Bookmark()
 	case config.KeyOpen:
 		a.TogglePanel()
+	case config.KeyMic:
+		a.ToggleMic()
 	}
 }
 
@@ -208,10 +226,6 @@ func (a *App) onCmd(cmd int) {
 
 // SaveReplay يحفظ آخر مدة (0 = المدة من الإعدادات).
 func (a *App) SaveReplay(seconds int) (string, error) {
-	c := a.Cfg.Get()
-	if seconds <= 0 || seconds > c.ReplaySeconds {
-		seconds = c.ReplaySeconds
-	}
 	a.mu.Lock()
 	if time.Since(a.lastSave) < 700*time.Millisecond { // ضغطة مزدوجة بالغلط
 		a.mu.Unlock()
@@ -219,6 +233,14 @@ func (a *App) SaveReplay(seconds int) (string, error) {
 	}
 	a.lastSave = time.Now()
 	a.mu.Unlock()
+	return a.save(seconds, "انحفظ الكليب")
+}
+
+func (a *App) save(seconds int, title string) (string, error) {
+	c := a.Cfg.Get()
+	if seconds <= 0 || seconds > c.ReplaySeconds {
+		seconds = c.ReplaySeconds
+	}
 	folder, at := a.Tracker.Folder(), time.Now()
 	a.setSaving(1)
 	defer a.setSaving(-1)
@@ -229,7 +251,46 @@ func (a *App) SaveReplay(seconds int) (string, error) {
 		return "", err
 	}
 	defer clip.Release()
-	return a.write(clip, folder, library.KindReplay, at, "انحفظ الكليب")
+	return a.write(clip, folder, library.KindReplay, at, title)
+}
+
+// onMoment اللعبة قالت إن فيه لحظة مهمة: نحفظها لحالنا وعليها علامة.
+func (a *App) onMoment(m events.Moment) {
+	c := a.Cfg.Get()
+	if !c.ReplayEnabled || a.Engine.Status().State != capture.StateRunning {
+		log.Printf("moment ignored, replay is not running: %+v", m)
+		return
+	}
+	a.mu.Lock()
+	a.bookmarks = append(a.bookmarks, m.At)
+	a.mu.Unlock()
+	title := "انحفظ لحاله: لحظة موتك"
+	if m.Kills > 0 {
+		title = fmt.Sprintf(lang.T("انحفظ لحاله: %d قتلات ورا بعض"), m.Kills)
+		if m.Kills == 1 {
+			title = "انحفظ لحاله: قتلة"
+		} else if m.Kills == 2 {
+			title = "انحفظ لحاله: قتلتين ورا بعض"
+		}
+	}
+	log.Printf("moment: %+v", m)
+	// لو التتابع أطول من المدة المختارة نمدد المقطع حتى يبان من أوله.
+	need := int((time.Since(m.At) + m.Span).Seconds()) + 8
+	a.save(max(c.AutoClipSeconds, need), title)
+}
+
+// ToggleMic يكتم المايك أو يفتحه فورًا، بدون ما ينقطع الالتقاط.
+func (a *App) ToggleMic() {
+	_, now, err := a.Cfg.Update(func(c *config.Config) { c.Mic = !c.Mic })
+	if err != nil {
+		return
+	}
+	a.Engine.Poke()
+	if now.Mic {
+		a.toast(0, "المايك شغال", "صوتك ينسجل", "")
+	} else {
+		a.toast(1, "المايك مكتوم", "صوتك ما ينسجل", "")
+	}
 }
 
 func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title string) (string, error) {
@@ -454,9 +515,9 @@ func (a *App) UpdateConfig(raw []byte) (config.Config, error) {
 	if err != nil {
 		return old, err
 	}
-	if old.Autostart != now.Autostart {
-		if err := win.SetAutostart(now.Autostart); err != nil {
-			a.Cfg.Update(func(c *config.Config) { c.Autostart = old.Autostart })
+	if old.Autostart != now.Autostart || old.StartHidden != now.StartHidden {
+		if err := win.SetAutostart(now.Autostart, now.StartHidden); err != nil {
+			a.Cfg.Update(func(c *config.Config) { c.Autostart, c.StartHidden = old.Autostart, old.StartHidden })
 			return a.Cfg.Get(), errors.New("ما قدرت أغيّر التشغيل التلقائي")
 		}
 	}
@@ -590,6 +651,7 @@ func (a *App) setSaving(d int) {
 func (a *App) State() State {
 	st := State{Engine: a.Engine.Status(), Folder: a.Tracker.Folder(), GameActive: a.Tracker.Active(),
 		Jobs: a.Lib.Jobs(), DiskFree: win.DiskFree(a.Cfg.Get().ClipsDir)}
+	st.Mic = a.Cfg.Get().Mic
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st.Engine.Error, st.Engine.Pipeline = lang.T(st.Engine.Error), lang.T(st.Engine.Pipeline)

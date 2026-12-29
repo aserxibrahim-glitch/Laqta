@@ -54,7 +54,7 @@ func Reveal(string)                         {}
 func OpenPath(string)                       {}
 func CopyFile(string) error                 { return nil }
 func PickFolder(string) (string, error)     { return "", nil }
-func SetAutostart(bool) error               { return nil }
+func SetAutostart(bool, bool) error         { return nil }
 func Alert(a, b string)                     {}
 func FirstInstance() bool                   { return true }
 func FocusUI(string) bool                   { return false }

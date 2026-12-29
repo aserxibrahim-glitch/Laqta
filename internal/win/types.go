@@ -84,4 +84,4 @@ type Shell struct {
 }
 
 // كود وسيط (IDs) للاختصارات.
-var hotkeyIDs = map[string]int{"save": 1, "record": 2, "pause": 3, "bookmark": 4, "open": 5}
+var hotkeyIDs = map[string]int{"save": 1, "record": 2, "pause": 3, "bookmark": 4, "open": 5, "mic": 6}

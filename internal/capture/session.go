@@ -35,6 +35,7 @@ type session struct {
 	sig     string
 	pipe    Pipeline
 	started time.Time
+	mixer   *audio.Mixer // nil لو كل الصوت مقفل
 
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
@@ -66,7 +67,6 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 
 	args := append([]string{"-hide_banner", "-loglevel", "warning", "-nostats"}, videoInput(p, now)...)
 
-	var sources []*audio.Source
 	var ln net.Listener
 	if c.SystemAudio || c.Mic {
 		var err error
@@ -103,16 +103,9 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 	win.Adopt(s.cmd)
 
 	if ln != nil {
-		if c.SystemAudio {
-			src := audio.NewSource(c.SystemVolume, now)
-			sources = append(sources, src)
-			go audio.Capture(ctx, true, "", src)
-		}
-		if c.Mic {
-			src := audio.NewSource(c.MicVolume, now)
-			sources = append(sources, src)
-			go audio.Capture(ctx, false, c.MicDevice, src)
-		}
+		s.mixer = audio.NewMixer(now)
+		s.mixer.Set(levels(c))
+		go s.mixer.Run(ctx)
 		go func() {
 			<-ctx.Done()
 			ln.Close()
@@ -123,7 +116,7 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 				return
 			}
 			defer conn.Close()
-			audio.Pump(ctx, conn, now, sources)
+			s.mixer.Pump(ctx, conn)
 		}()
 	}
 	go func() {
@@ -132,6 +125,11 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 		close(s.done)
 	}()
 	return s, nil
+}
+
+func levels(c config.Config) audio.Levels {
+	return audio.Levels{System: c.SystemAudio, SystemVolume: c.SystemVolume, VoiceVolume: c.VoiceVolume,
+		Mic: c.Mic, MicVolume: c.MicVolume, MicDevice: c.MicDevice}
 }
 
 func (s *session) exited() bool {

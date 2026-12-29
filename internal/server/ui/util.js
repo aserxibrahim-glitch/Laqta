@@ -107,3 +107,16 @@ function live(onState) {
   start();
   return stop;
 }
+
+/** المساحة: من الحد اللي حطه المستخدم، أو من القرص لو بدون حد */
+function storage(clips, c, st) {
+  const used = clips.reduce((a, x) => a + x.size, 0), free = Math.max(st.diskFree || 0, 0), limit = c.storageLimitGB * 1073741824;
+  const total = limit || used + free, part = total ? Math.min(used / total, 1) : 0;
+  return { part, low: limit ? part >= 0.9 : free < 10 * 1073741824, text: limit ? `<span class="num">${bytes(used)} / ${c.storageLimitGB} GB</span>` : `<span class="num">${bytes(used)}</span>`, free };
+}
+const meter = (m) => `<div class="gauge ${m.low ? 'low' : ''}"><span>${tr('مساحة المقاطع')}</span><b>${m.text}</b><i><u style="width:${(m.part * 100).toFixed(1)}%"></u></i><small>${tr('فاضي في القرص')} <span class="num">${bytes(m.free)}</span></small></div>`;
+
+/** يلوّن الجزء الممتلي من السلايدر */
+const fill = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min)) * 100 + '%');
+const fillAll = (root = document) => $$('input[type=range]', root).forEach(fill);
+document.addEventListener('input', (e) => e.target.type === 'range' && fill(e.target));

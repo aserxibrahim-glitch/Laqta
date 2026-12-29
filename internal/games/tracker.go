@@ -26,6 +26,7 @@ type Tracker struct {
 	front    string // اللعبة الأمامية الآن، فاضي = سطح المكتب
 	gamePID  uint32 // آخر لعبة انفتحت (حتى لو طلعت منها بـ Alt+Tab)
 	gameName string
+	gamePath string
 	screen   uintptr
 	recent   map[string]App
 	played   map[string]time.Duration // وقت كل لعبة خلال التسجيل
@@ -77,11 +78,11 @@ func (t *Tracker) sample(describe func(string) string) {
 		t.recent[exe] = a
 	}
 	if isGame {
-		t.front, t.gamePID, t.gameName, t.screen = name, w.PID, name, w.Monitor
+		t.front, t.gamePID, t.gameName, t.gamePath, t.screen = name, w.PID, name, w.Path, w.Monitor
 	} else {
 		t.front = ""
 		if t.gamePID != 0 && !win.Alive(t.gamePID) {
-			t.gamePID, t.gameName, t.screen = 0, "", 0
+			t.gamePID, t.gameName, t.gamePath, t.screen = 0, "", "", 0
 		}
 	}
 	key := t.front
@@ -120,6 +121,13 @@ func (t *Tracker) Active() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.gamePID != 0
+}
+
+// Game اسم اللعبة الشغالة ومسار ملفها، حتى لو بالخلفية.
+func (t *Tracker) Game() (name, path string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.gameName, t.gamePath
 }
 
 func (t *Tracker) Screen() uintptr {

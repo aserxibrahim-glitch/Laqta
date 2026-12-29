@@ -391,7 +391,7 @@ func (l *Library) Thumb(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := l.cacheFile(c, ".jpg")
+	out := l.cacheFile(c, "-800.jpg")
 	if _, err := os.Stat(out); err == nil {
 		return out, nil
 	}
@@ -410,7 +410,7 @@ func (l *Library) Thumb(ctx context.Context, id string) (string, error) {
 	}
 	grab := func(sec float64) error {
 		return ffmpeg.Quick(ctx, l.Tools().FFmpeg, "-ss", fmt.Sprintf("%.2f", sec), "-i", c.Path,
-			"-map", "0:v:0", "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", "-f", "mjpeg", tmp)
+			"-map", "0:v:0", "-frames:v", "1", "-vf", "scale=800:-2", "-q:v", "4", "-f", "mjpeg", tmp)
 	}
 	if err := grab(at); err != nil {
 		return "", err
@@ -420,5 +420,6 @@ func (l *Library) Thumb(ctx context.Context, id string) (string, error) {
 			return "", err
 		}
 	}
+	os.Remove(l.cacheFile(c, ".jpg")) // المقاس القديم الأصغر
 	return out, os.Rename(tmp, out)
 }

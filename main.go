@@ -2,6 +2,7 @@
 //
 //	Laqta.exe           يشغّل البرنامج ويفتح الشريط الجانبي
 //	Laqta.exe --tray    يشتغل بالخلفية فقط (مع بداية ويندوز)
+//	Laqta.exe --window   مثله لكن يفتح النافذة الكبيرة
 //	Laqta.exe --ui URL       نافذة المكتبة والإعدادات (يستخدمها البرنامج نفسه)
 //	Laqta.exe --panel URL .. الشريط الجانبي (يستخدمه البرنامج نفسه)
 package main
@@ -55,7 +56,15 @@ func main() {
 	if os.Getenv("LAQTA_FAKE") != "" {
 		fmt.Println(srv.URL())
 	}
-	if len(os.Args) < 2 || os.Args[1] != "--tray" {
+	mode := ""
+	if len(os.Args) > 1 {
+		mode = os.Args[1]
+	}
+	switch mode {
+	case "--tray":
+	case "--window":
+		go a.OpenMain("lib")
+	default:
 		go a.TogglePanel()
 	}
 	a.Shell.Run()
