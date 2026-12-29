@@ -1,0 +1,226 @@
+// Package config يقرأ ويحفظ إعدادات البرنامج في ملف JSON واحد.
+package config
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"laqta/internal/win"
+)
+
+// أسماء الاختصارات المتاحة.
+const (
+	KeySave     = "save"
+	KeyRecord   = "record"
+	KeyPause    = "pause"
+	KeyBookmark = "bookmark"
+	KeyOpen     = "open"
+)
+
+// GameRule تعديل المستخدم على لعبة أو برنامج معيّن (المفتاح هو اسم ملف exe).
+type GameRule struct {
+	Name   string `json:"name,omitempty"`
+	Ignore bool   `json:"ignore,omitempty"`
+	IsGame bool   `json:"isGame,omitempty"`
+}
+
+type Config struct {
+	ClipsDir string `json:"clipsDir"`
+
+	ReplayEnabled bool   `json:"replayEnabled"`
+	ReplaySeconds int    `json:"replaySeconds"`
+	ReplayMode    string `json:"replayMode"` // always | games
+
+	Resolution  string `json:"resolution"` // native | 1440 | 1080 | 720
+	FPS         int    `json:"fps"`
+	Quality     string `json:"quality"` // low | medium | high | ultra | custom
+	BitrateMbps int    `json:"bitrateMbps"`
+	Codec       string `json:"codec"`    // h264 | hevc | av1
+	Encoder     string `json:"encoder"`  // auto | nvenc | qsv | amf | cpu
+	GPUSaver    bool   `json:"gpuSaver"` // Intel: مرمّز مخصص بحمل أقل وملف أكبر شوي
+	Monitor     int    `json:"monitor"`  // -1 = شاشة اللعبة، وإلا رقم الشاشة
+	Cursor      bool   `json:"cursor"`
+
+	SystemAudio   bool   `json:"systemAudio"`
+	SystemVolume  int    `json:"systemVolume"`
+	Mic           bool   `json:"mic"`
+	MicVolume     int    `json:"micVolume"`
+	MicDevice     string `json:"micDevice"`
+	AudioOffsetMs int    `json:"audioOffsetMs"`
+
+	Hotkeys map[string]string `json:"hotkeys"`
+
+	Toast          bool `json:"toast"`
+	Sound          bool `json:"sound"`
+	Autostart      bool `json:"autostart"`
+	StorageLimitGB int  `json:"storageLimitGB"`
+
+	Games map[string]GameRule `json:"games"`
+}
+
+func Default() Config {
+	return Config{
+		ClipsDir:      defaultClipsDir(),
+		ReplayEnabled: true,
+		ReplaySeconds: 30,
+		ReplayMode:    "always",
+		Resolution:    "native",
+		FPS:           60,
+		Quality:       "high",
+		BitrateMbps:   20,
+		Codec:         "h264",
+		Encoder:       "auto",
+		GPUSaver:      true,
+		Monitor:       -1,
+		Cursor:        true,
+		SystemAudio:   true,
+		SystemVolume:  100,
+		MicVolume:     100,
+		Hotkeys:       DefaultHotkeys(),
+		Toast:         true,
+		Sound:         true,
+		Games:         map[string]GameRule{},
+	}
+}
+
+// DefaultHotkeys اختيرت بعيدًا عن اختصارات برنامج NVIDIA (Alt+Z, F1-F3, F9, F10, F12).
+func DefaultHotkeys() map[string]string {
+	return map[string]string{
+		KeySave:     "Alt+F8",
+		KeyRecord:   "Alt+F7",
+		KeyPause:    "Alt+F6",
+		KeyBookmark: "Alt+F5",
+		KeyOpen:     "Alt+X",
+	}
+}
+
+func defaultClipsDir() string {
+	if v := win.VideosDir(); v != "" {
+		return filepath.Join(v, "Laqta")
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Videos", "Laqta")
+}
+
+// Normalize يصحّح أي قيمة خارج الحدود حتى لو تعدّل الملف يدويًا.
+func (c *Config) Normalize() {
+	d := Default()
+	clamp := func(v *int, lo, hi, def int) {
+		if *v < lo || *v > hi {
+			*v = def
+		}
+	}
+	oneOf := func(v *string, def string, opts ...string) {
+		for _, o := range opts {
+			if *v == o {
+				return
+			}
+		}
+		*v = def
+	}
+	if c.ClipsDir == "" || !filepath.IsAbs(c.ClipsDir) {
+		c.ClipsDir = d.ClipsDir
+	}
+	clamp(&c.ReplaySeconds, 5, 1200, 30)
+	oneOf(&c.ReplayMode, "always", "always", "games")
+	oneOf(&c.Resolution, "native", "native", "1440", "1080", "720")
+	clamp(&c.FPS, 24, 144, 60)
+	oneOf(&c.Quality, "high", "low", "medium", "high", "ultra", "custom")
+	clamp(&c.BitrateMbps, 2, 150, 20)
+	oneOf(&c.Codec, "h264", "h264", "hevc", "av1")
+	oneOf(&c.Encoder, "auto", "auto", "nvenc", "qsv", "amf", "cpu")
+	clamp(&c.Monitor, -1, 15, -1)
+	clamp(&c.SystemVolume, 0, 200, 100)
+	clamp(&c.MicVolume, 0, 200, 100)
+	clamp(&c.AudioOffsetMs, -1000, 1000, 0)
+	clamp(&c.StorageLimitGB, 0, 100000, 0)
+	if c.Hotkeys == nil {
+		c.Hotkeys = map[string]string{}
+	}
+	if c.Hotkeys[KeyOpen] == "Alt+Shift+L" { // الافتراضي القديم، قبل الشريط الجانبي
+		c.Hotkeys[KeyOpen] = d.Hotkeys[KeyOpen]
+	}
+	for k, v := range d.Hotkeys {
+		if _, ok := c.Hotkeys[k]; !ok {
+			c.Hotkeys[k] = v
+		}
+	}
+	if c.Games == nil {
+		c.Games = map[string]GameRule{}
+	}
+}
+
+// Clone نسخة مستقلة (الخرائط منسوخة أيضًا).
+func (c Config) Clone() Config {
+	hk := make(map[string]string, len(c.Hotkeys))
+	for k, v := range c.Hotkeys {
+		hk[k] = v
+	}
+	gm := make(map[string]GameRule, len(c.Games))
+	for k, v := range c.Games {
+		gm[k] = v
+	}
+	c.Hotkeys, c.Games = hk, gm
+	return c
+}
+
+// Store مخزن آمن للاستخدام من أكثر من goroutine.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	cfg  Config
+}
+
+func Open(path string) *Store {
+	s := &Store{path: path, cfg: Default()}
+	if b, err := os.ReadFile(path); err == nil {
+		c := Default()
+		if json.Unmarshal(b, &c) == nil {
+			s.cfg = c
+		} else {
+			// الملف تالف: نحتفظ بنسخة منه ونبدأ بالإعدادات الافتراضية.
+			os.Rename(path, path+".broken")
+		}
+	}
+	s.cfg.Normalize()
+	return s
+}
+
+func (s *Store) Get() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.Clone()
+}
+
+// Update يطبّق التعديل ثم يحفظ على القرص، ويرجع النسخة القديمة والجديدة.
+func (s *Store) Update(fn func(*Config)) (old, now Config, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old = s.cfg.Clone()
+	next := s.cfg.Clone()
+	fn(&next)
+	next.Normalize()
+	if err = WriteJSON(s.path, next); err != nil {
+		return old, old, err
+	}
+	s.cfg = next
+	return old, next.Clone(), nil
+}
+
+// WriteJSON يكتب ملف مؤقت ثم يستبدل، حتى ما يخرب الملف لو انطفأ الجهاز.
+func WriteJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err = os.WriteFile(tmp, b, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

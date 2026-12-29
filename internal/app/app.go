@@ -1,0 +1,634 @@
+// Package app يربط كل الأجزاء: المحرك، المكتبة، كشف الألعاب، الاختصارات، والواجهة.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"laqta/internal/capture"
+	"laqta/internal/config"
+	"laqta/internal/ffmpeg"
+	"laqta/internal/games"
+	"laqta/internal/library"
+	"laqta/internal/win"
+)
+
+const Version = "1.1.0"
+
+// Download حالة تحميل محرك الفيديو.
+type Download struct {
+	Active bool   `json:"active"`
+	Done   int64  `json:"done"`
+	Total  int64  `json:"total"`
+	Error  string `json:"error"`
+}
+
+// State كل اللي تحتاجه الواجهة في رسالة واحدة.
+type State struct {
+	Engine     capture.Status    `json:"engine"`
+	Folder     string            `json:"folder"`
+	GameActive bool              `json:"gameActive"`
+	Usage      win.Usage         `json:"usage"`
+	Jobs       []library.Job     `json:"jobs"`
+	Download   Download          `json:"download"`
+	KeyErrors  map[string]string `json:"keyErrors"`
+	LibRev     int               `json:"libRev"`
+	DiskFree   int64             `json:"diskFree"`
+	Saving     bool              `json:"saving"`
+	Notice     *Notice           `json:"notice,omitempty"`
+	Nav        *Nav              `json:"nav,omitempty"`
+}
+
+// Nav طلب من الشريط الجانبي: افتح صفحة معيّنة في النافذة الكبيرة.
+type Nav struct {
+	Seq int    `json:"seq"`
+	To  string `json:"to"` // lib | settings | clip:<id>
+	at  time.Time
+}
+
+// Notice آخر إشعار، تعرضه الواجهة أيضًا.
+type Notice struct {
+	Seq   int    `json:"seq"`
+	Kind  int    `json:"kind"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Clip  string `json:"clip,omitempty"`
+}
+
+type App struct {
+	Cfg     *config.Store
+	Engine  *capture.Engine
+	Lib     *library.Library
+	Tracker *games.Tracker
+	Shell   *win.Shell
+	Data    string
+	Windows interface {
+		TogglePanel()
+		ClosePanel(focus uintptr)
+		ShowMain()
+	}
+
+	meter win.Meter
+
+	mu        sync.Mutex
+	tools     ffmpeg.Tools
+	dl        Download
+	keyErrs   map[string]string
+	libRev    int
+	saving    int
+	lastSave  time.Time
+	bookmarks []time.Time
+	notice    *Notice
+	nav       Nav
+	usage     win.Usage
+	subs      map[chan struct{}]bool
+	closing   bool
+	suspended bool
+	ctx       context.Context
+	stop      context.CancelFunc
+	ding      []byte
+}
+
+func New(data string) *App {
+	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, ding: makeDing()}
+	a.ctx, a.stop = context.WithCancel(context.Background())
+	a.Cfg = config.Open(filepath.Join(data, "config.json"))
+	a.tools = ffmpeg.Find(a.binDir())
+	a.Lib = library.New(func() string { return a.Cfg.Get().ClipsDir }, a.Tools, filepath.Join(data, "cache"))
+	a.Lib.OnChange = a.libChanged
+	a.Lib.OnJobs = a.changed
+	a.Tracker = &games.Tracker{Rules: func() map[string]config.GameRule { return a.Cfg.Get().Games }}
+	a.Tracker.OnChange = func() { a.Engine.Poke(); a.changed() }
+	a.Engine = &capture.Engine{
+		Config: a.Cfg.Get, Tools: a.Tools, BufDir: filepath.Join(data, "buffer"),
+		GameActive: a.Tracker.Active, GameScreen: a.Tracker.Screen,
+		Force: func() string { return a.debugLine(1) },
+		OnLowDisk: func() {
+			if a.Engine.Status().Recording {
+				a.toast(2, "المساحة خلصت", "وقفت التسجيل وحفظت اللي انسجل", "")
+				go a.stopRecording()
+			}
+		},
+	}
+	a.Shell = &win.Shell{OnKey: a.onKey, OnCmd: a.onCmd, Debug: a.debug, Menu: func() (bool, bool) {
+		s := a.Engine.Status()
+		return s.Recording, s.Paused
+	}}
+	a.Shell.Prepare()
+	return a
+}
+
+func (a *App) binDir() string { return filepath.Join(a.Data, "bin") }
+
+func (a *App) Tools() ffmpeg.Tools {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.tools
+}
+
+// Start يشغّل كل شيء بالخلفية (قبل Shell.Run).
+func (a *App) Start() {
+	go a.Tracker.Run(a.ctx)
+	a.recover()
+	a.Engine.Start()
+	go func() { a.applyHotkeys(a.Cfg.Get().Hotkeys) }()
+	go a.trayLoop()
+}
+
+// ---------- الأوامر ----------
+
+func (a *App) onKey(name string) {
+	switch name {
+	case config.KeySave:
+		a.SaveReplay(0)
+	case config.KeyRecord:
+		a.ToggleRecording()
+	case config.KeyPause:
+		a.TogglePause()
+	case config.KeyBookmark:
+		a.Bookmark()
+	case config.KeyOpen:
+		a.TogglePanel()
+	}
+}
+
+// TogglePanel يطلع الشريط الجانبي أو يخفيه. قبل التجهيز الأول نفتح النافذة الكبيرة.
+func (a *App) TogglePanel() {
+	if !a.Tools().OK() {
+		a.OpenMain("")
+		return
+	}
+	a.Windows.TogglePanel()
+}
+
+// OpenMain يفتح النافذة الكبيرة على صفحة معيّنة.
+func (a *App) OpenMain(to string) {
+	a.mu.Lock()
+	a.nav = Nav{a.nav.Seq + 1, to, time.Now()}
+	a.mu.Unlock()
+	a.changed()
+	a.Windows.ShowMain()
+	a.Windows.ClosePanel(win.PanelHandToMain)
+}
+
+func (a *App) onCmd(cmd int) {
+	switch cmd {
+	case win.CmdOpen:
+		a.TogglePanel()
+	case win.CmdLibrary:
+		a.OpenMain("lib")
+	case win.CmdSave:
+		a.SaveReplay(0)
+	case win.CmdRecord:
+		a.ToggleRecording()
+	case win.CmdPause:
+		a.TogglePause()
+	case win.CmdFolder:
+		dir := a.Cfg.Get().ClipsDir
+		os.MkdirAll(dir, 0o755)
+		win.OpenPath(dir)
+	case win.CmdQuit:
+		a.Quit()
+	}
+}
+
+// SaveReplay يحفظ آخر مدة (0 = المدة من الإعدادات).
+func (a *App) SaveReplay(seconds int) (string, error) {
+	c := a.Cfg.Get()
+	if seconds <= 0 || seconds > c.ReplaySeconds {
+		seconds = c.ReplaySeconds
+	}
+	a.mu.Lock()
+	if time.Since(a.lastSave) < 700*time.Millisecond { // ضغطة مزدوجة بالغلط
+		a.mu.Unlock()
+		return "", errors.New("جاري الحفظ")
+	}
+	a.lastSave = time.Now()
+	a.mu.Unlock()
+	folder, at := a.Tracker.Folder(), time.Now()
+	clip, err := a.Engine.Replay(time.Duration(seconds) * time.Second)
+	if err != nil {
+		a.toast(2, "ما انحفظ الكليب", err.Error(), "")
+		return "", err
+	}
+	defer clip.Release()
+	return a.write(clip, folder, library.KindReplay, at, "انحفظ الكليب")
+}
+
+func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title string) (string, error) {
+	a.setSaving(1)
+	defer a.setSaving(-1)
+	var marks []float64
+	a.mu.Lock()
+	for _, b := range a.bookmarks {
+		if off, ok := clip.Offset(b); ok {
+			marks = append(marks, off)
+		}
+	}
+	a.mu.Unlock()
+	paths, err := clip.Write(context.Background(), a.Tools(), func(int) string { return a.Lib.NewPath(folder, at) })
+	id := ""
+	var dur float64
+	for i, p := range paths {
+		m := marks
+		if i > 0 {
+			m = nil
+		}
+		if c, e := a.Lib.Add(p, kind, m, at); e == nil {
+			dur += c.Info.Duration
+			if id == "" {
+				id = c.ID
+			}
+		} else if err == nil {
+			err = e
+		}
+	}
+	if err != nil {
+		log.Printf("save failed: %v", err)
+		a.toast(2, "صار خطأ في الحفظ", err.Error(), "")
+		return id, err
+	}
+	a.toast(0, title, fmt.Sprintf("%s · %s", Label(folder), human(dur)), id)
+	if a.Cfg.Get().Sound {
+		win.PlaySound(a.ding)
+	}
+	if n := a.Lib.Enforce(int64(a.Cfg.Get().StorageLimitGB) << 30); n > 0 {
+		log.Printf("storage limit: removed %d old clips", n)
+	}
+	a.libChanged()
+	return id, nil
+}
+
+// Label اسم المجلد كما يظهر للمستخدم.
+func Label(folder string) string {
+	if folder == games.Desktop {
+		return "سطح المكتب"
+	}
+	return folder
+}
+
+func human(sec float64) string {
+	s := int(sec + 0.5)
+	switch {
+	case s < 60:
+		return fmt.Sprintf("%d ثانية", s)
+	case s < 3600:
+		return fmt.Sprintf("%d:%02d دقيقة", s/60, s%60)
+	}
+	return fmt.Sprintf("%d:%02d:%02d ساعة", s/3600, s/60%60, s%60)
+}
+
+type recMark struct {
+	From time.Time `json:"from"`
+}
+
+func (a *App) recFile() string { return filepath.Join(a.Data, "recording.json") }
+
+func (a *App) ToggleRecording() error {
+	if a.Engine.Status().Recording {
+		_, err := a.stopRecording()
+		return err
+	}
+	from, err := a.Engine.StartRecording()
+	if err != nil {
+		a.toast(2, "ما بدأ التسجيل", err.Error(), "")
+		return err
+	}
+	a.Tracker.ResetPlayed()
+	config.WriteJSON(a.recFile(), recMark{from})
+	key := a.Cfg.Get().Hotkeys[config.KeyRecord]
+	body := ""
+	if key != "" {
+		body = "للإيقاف: " + ltr(key)
+	}
+	a.toast(1, "بدأ التسجيل", body, "")
+	return nil
+}
+
+func ltr(s string) string { return "\u2066" + s + "\u2069" }
+
+func (a *App) stopRecording() (string, error) {
+	folder := a.Tracker.MostPlayed()
+	clip, err := a.Engine.StopRecording()
+	if err != nil {
+		if !a.Engine.Status().Recording {
+			os.Remove(a.recFile())
+		}
+		a.toast(2, "ما انحفظ التسجيل", err.Error(), "")
+		return "", err
+	}
+	defer clip.Release()
+	id, err := a.write(clip, folder, library.KindRecording, time.Now(), "انحفظ التسجيل")
+	if err == nil {
+		os.Remove(a.recFile())
+	}
+	return id, err
+}
+
+// recover يرجّع تسجيل انقطع لأن الجهاز انطفأ أو البرنامج انقفل فجأة.
+func (a *App) recover() {
+	b, err := os.ReadFile(a.recFile())
+	if err != nil {
+		return
+	}
+	defer os.Remove(a.recFile())
+	var m recMark
+	if json.Unmarshal(b, &m) != nil || !a.Tools().OK() {
+		return
+	}
+	clip := capture.Recover(a.Engine.BufDir, m.From)
+	if len(clip.Segments) < 2 {
+		return
+	}
+	a.write(clip, games.Desktop, library.KindRecording, time.Now(), "رجّعت لك تسجيل انقطع")
+}
+
+func (a *App) TogglePause() {
+	p := !a.Engine.Status().Paused
+	a.Engine.SetPaused(p)
+	if p {
+		a.toast(2, "الالتقاط موقف", "ما ينسجل شيء لين تكمّله", "")
+	} else {
+		a.toast(0, "رجع الالتقاط", "", "")
+	}
+}
+
+// Bookmark علامة على لحظة مهمة، تطلع على شريط الوقت في الكليب.
+func (a *App) Bookmark() error {
+	if a.Engine.Status().State != capture.StateRunning {
+		a.toast(2, "ما فيه التقاط شغال", "", "")
+		return errors.New("ما فيه التقاط شغال")
+	}
+	a.mu.Lock()
+	a.bookmarks = append(a.bookmarks, time.Now())
+	if len(a.bookmarks) > 500 {
+		a.bookmarks = a.bookmarks[1:]
+	}
+	a.mu.Unlock()
+	a.toast(0, "انحطت علامة", "", "")
+	return nil
+}
+
+func (a *App) DownloadTools() {
+	a.mu.Lock()
+	if a.dl.Active || a.tools.OK() {
+		a.mu.Unlock()
+		return
+	}
+	a.dl = Download{Active: true}
+	a.mu.Unlock()
+	a.changed()
+	go func() {
+		err := ffmpeg.Download(a.ctx, a.binDir(), func(d, t int64) {
+			a.mu.Lock()
+			a.dl.Done, a.dl.Total = d, t
+			a.mu.Unlock()
+			a.changed()
+		})
+		a.mu.Lock()
+		a.dl.Active = false
+		if err != nil {
+			a.dl.Error = "ما اكتمل التحميل: " + err.Error()
+		} else {
+			a.tools = ffmpeg.Find(a.binDir())
+		}
+		a.mu.Unlock()
+		a.Engine.Poke()
+		a.changed()
+		a.libChanged()
+	}()
+}
+
+// ---------- الإعدادات ----------
+
+func (a *App) UpdateConfig(raw []byte) (config.Config, error) {
+	var bad error
+	old, now, err := a.Cfg.Update(func(c *config.Config) {
+		next := c.Clone()
+		if bad = json.Unmarshal(raw, &next); bad == nil {
+			*c = next
+		}
+	})
+	if bad != nil {
+		return old, bad
+	}
+	if err != nil {
+		return old, err
+	}
+	if old.Autostart != now.Autostart {
+		if err := win.SetAutostart(now.Autostart); err != nil {
+			a.Cfg.Update(func(c *config.Config) { c.Autostart = old.Autostart })
+			return a.Cfg.Get(), errors.New("ما قدرت أغيّر التشغيل التلقائي")
+		}
+	}
+	if fmt.Sprint(old.Hotkeys) != fmt.Sprint(now.Hotkeys) {
+		a.applyHotkeys(now.Hotkeys)
+	}
+	if old.ClipsDir != now.ClipsDir {
+		a.libChanged()
+	}
+	a.Engine.Poke()
+	a.changed()
+	return now, nil
+}
+
+func (a *App) applyHotkeys(keys map[string]string) {
+	errs := a.Shell.SetHotkeys(keys)
+	a.mu.Lock()
+	a.keyErrs = errs
+	a.mu.Unlock()
+	a.changed()
+}
+
+// SuspendHotkeys يوقف الاختصارات مؤقتًا وأنت تختار اختصار جديد.
+func (a *App) SuspendHotkeys(on bool) {
+	a.mu.Lock()
+	was := a.suspended
+	a.suspended = on
+	a.mu.Unlock()
+	if on == was {
+		return
+	}
+	if on {
+		a.Shell.SetHotkeys(nil)
+	} else {
+		a.applyHotkeys(a.Cfg.Get().Hotkeys)
+	}
+}
+
+// ---------- الحالة والبث للواجهة ----------
+
+func (a *App) Subscribe() (chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	a.mu.Lock()
+	first := len(a.subs) == 0
+	a.subs[ch] = true
+	a.mu.Unlock()
+	if first {
+		go a.usageLoop()
+	}
+	return ch, func() {
+		a.mu.Lock()
+		delete(a.subs, ch)
+		last := len(a.subs) == 0
+		a.mu.Unlock()
+		if last {
+			a.SuspendHotkeys(false) // لو انقفلت الواجهة وسط اختيار اختصار
+		}
+	}
+}
+
+// usageLoop يقيس الاستهلاك فقط والواجهة مفتوحة.
+func (a *App) usageLoop() {
+	for {
+		a.mu.Lock()
+		open := len(a.subs) > 0
+		a.mu.Unlock()
+		if !open || a.ctx.Err() != nil {
+			return
+		}
+		u := a.meter.Sample(a.Engine.PID())
+		if a.debug() {
+			log.Printf("usage: state=%s app3d=%.1f enc=%.1f cpu=%.2f%% ram=%dMB %s gpu=[%s]", a.Engine.Status().State, u.AppGPU, u.Encoder, u.AppCPU, u.AppRAM>>20, u.Split, a.meter.Detail())
+		}
+		a.mu.Lock()
+		a.usage = u
+		a.mu.Unlock()
+		time.Sleep(2 * time.Second)
+	}
+}
+
+// debug وضع التشخيص: ملف debug.txt في مجلد البيانات، سطره الأول كلمة on.
+// يكتب الاستهلاك بالتفصيل في السجل، ويخلي الإشعار يظهر في التصوير.
+// Debug هل وضع التشخيص شغال.
+func (a *App) Debug() bool { return a.debug() }
+
+func (a *App) debug() bool { return a.debugLine(0) == "on" }
+
+// debugLine السطر الثاني اختياري: معرّف طريقة التقاط يجربها البرنامج أول.
+func (a *App) debugLine(n int) string {
+	b, err := os.ReadFile(filepath.Join(a.Data, "debug.txt"))
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n")
+	if strings.TrimSpace(lines[0]) != "on" || n >= len(lines) {
+		return ""
+	}
+	return strings.TrimSpace(lines[n])
+}
+
+func (a *App) changed() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for ch := range a.subs {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (a *App) libChanged() {
+	a.mu.Lock()
+	a.libRev++
+	a.mu.Unlock()
+	a.changed()
+}
+
+func (a *App) setSaving(d int) {
+	a.mu.Lock()
+	a.saving += d
+	a.mu.Unlock()
+	a.changed()
+}
+
+func (a *App) State() State {
+	st := State{Engine: a.Engine.Status(), Folder: a.Tracker.Folder(), GameActive: a.Tracker.Active(),
+		Jobs: a.Lib.Jobs(), DiskFree: win.DiskFree(a.Cfg.Get().ClipsDir)}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st.Usage, st.Download, st.KeyErrors, st.LibRev, st.Saving, st.Notice = a.usage, a.dl, a.keyErrs, a.libRev, a.saving > 0, a.notice
+	if a.nav.To != "" && time.Since(a.nav.at) < 15*time.Second {
+		n := a.nav
+		st.Nav = &n
+	}
+	return st
+}
+
+func (a *App) toast(kind int, title, body, clip string) {
+	a.mu.Lock()
+	seq := 1
+	if a.notice != nil {
+		seq = a.notice.Seq + 1
+	}
+	a.notice = &Notice{seq, kind, title, body, clip}
+	a.mu.Unlock()
+	if a.Cfg.Get().Toast {
+		a.Shell.Toast(kind, title, body)
+	}
+	a.changed()
+}
+
+func (a *App) trayLoop() {
+	for {
+		s := a.Engine.Status()
+		icon, tip := win.TrayIdle, "لقطة — "
+		switch {
+		case s.Recording && !s.Paused:
+			icon, tip = win.TrayRecording, tip+"يسجّل الآن"
+		case s.State == capture.StateRunning:
+			tip += "الريبلاي شغال"
+		case s.State == capture.StatePaused:
+			icon, tip = win.TrayPaused, tip+"موقف مؤقتًا"
+		case s.State == capture.StateWaiting || s.State == capture.StateLocked:
+			icon, tip = win.TrayPaused, tip+"ينتظر لعبة"
+		case s.State == capture.StateError:
+			icon, tip = win.TrayPaused, tip+"فيه مشكلة، افتح البرنامج"
+		case s.State == capture.StateSetup:
+			icon, tip = win.TrayPaused, tip+"يحتاج إعداد"
+		default:
+			icon, tip = win.TrayPaused, tip+"جاهز"
+		}
+		a.Shell.SetTray(icon, tip)
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// Quit يحفظ أي تسجيل شغال ثم يقفل بنظافة.
+func (a *App) Quit() {
+	a.mu.Lock()
+	if a.closing {
+		a.mu.Unlock()
+		return
+	}
+	a.closing = true
+	a.mu.Unlock()
+	if a.Engine.Status().Recording {
+		a.stopRecording()
+	}
+	for i := 0; i < 100; i++ { // ننتظر أي حفظ جاري
+		a.mu.Lock()
+		busy := a.saving > 0
+		a.mu.Unlock()
+		if !busy {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	a.Engine.Close()
+	a.stop()
+	a.Shell.Quit()
+}
