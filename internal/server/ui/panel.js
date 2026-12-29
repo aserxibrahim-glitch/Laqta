@@ -119,6 +119,6 @@ function enter() { const p = $('#panel'); p.classList.remove('in'); void p.offse
     P.state = st;
     render();
     if (old.libRev !== st.libRev) loadClips();
-    if (st.notice && st.notice.seq > P.notice) { P.notice = st.notice.seq; toast(st.notice.title, { sub: st.notice.body, bad: st.notice.kind === 2 && !st.engine.paused }); }
+    if (st.notice && st.notice.seq > P.notice) { P.notice = st.notice.seq; if (st.notice.kind !== 3) toast(st.notice.title, { sub: st.notice.body, bad: st.notice.kind === 2 && !st.engine.paused }); }
   });
 })();

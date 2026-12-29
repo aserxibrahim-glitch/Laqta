@@ -216,11 +216,12 @@ func (c *chain) Close() {
 }
 
 // Recover يلقى أجزاء تسجيل ما اكتمل (انطفأ الجهاز مثلًا) من تاريخ معيّن.
-func Recover(bufDir string, from time.Time) *Clip {
+func Recover(bufDir string, from, to time.Time) *Clip {
 	files, _ := filepath.Glob(filepath.Join(bufDir, "*", "s*.m4s"))
 	c := &Clip{}
 	for _, f := range files {
-		if st, err := os.Stat(f); err == nil && st.Size() > 0 && st.ModTime().After(from) {
+		if st, err := os.Stat(f); err == nil && st.Size() > 0 && st.ModTime().After(from) &&
+			(to.IsZero() || st.ModTime().Before(to.Add(1500*time.Millisecond))) {
 			c.Segments = append(c.Segments, Segment{Path: f, End: st.ModTime(), Dur: time.Second})
 		}
 	}

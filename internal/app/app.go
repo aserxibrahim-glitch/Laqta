@@ -222,7 +222,7 @@ func (a *App) SaveReplay(seconds int) (string, error) {
 	folder, at := a.Tracker.Folder(), time.Now()
 	a.setSaving(1)
 	defer a.setSaving(-1)
-	a.toast(0, "جاري حفظ الكليب", fmt.Sprintf(lang.T("آخر %s"), human(float64(seconds)))+" · "+Label(folder), "")
+	a.toast(kindProgress, "جاري حفظ الكليب", fmt.Sprintf(lang.T("آخر %s"), human(float64(seconds)))+" · "+Label(folder), "")
 	clip, err := a.Engine.Replay(time.Duration(seconds) * time.Second)
 	if err != nil {
 		a.failed("ما انحفظ الكليب", err)
@@ -313,6 +313,7 @@ func human(sec float64) string {
 
 type recMark struct {
 	From time.Time `json:"from"`
+	To   time.Time `json:"to"` // لحظة الإيقاف، لو وقف وما انحفظ
 }
 
 func (a *App) recFile() string { return filepath.Join(a.Data, "recording.json") }
@@ -328,7 +329,7 @@ func (a *App) ToggleRecording() error {
 		return err
 	}
 	a.Tracker.ResetPlayed()
-	config.WriteJSON(a.recFile(), recMark{from})
+	config.WriteJSON(a.recFile(), recMark{From: from})
 	key := a.Cfg.Get().Hotkeys[config.KeyRecord]
 	body := ""
 	if key != "" {
@@ -342,6 +343,11 @@ func ltr(s string) string { return "\u2066" + s + "\u2069" }
 
 func (a *App) stopRecording() (string, error) {
 	folder := a.Tracker.MostPlayed()
+	var m recMark
+	if b, e := os.ReadFile(a.recFile()); e == nil && json.Unmarshal(b, &m) == nil {
+		m.To = time.Now()
+		config.WriteJSON(a.recFile(), m)
+	}
 	clip, err := a.Engine.StopRecording()
 	if err != nil {
 		if !a.Engine.Status().Recording {
@@ -369,7 +375,7 @@ func (a *App) recover() {
 	if json.Unmarshal(b, &m) != nil || !a.Tools().OK() {
 		return
 	}
-	clip := capture.Recover(a.Engine.BufDir, m.From)
+	clip := capture.Recover(a.Engine.BufDir, m.From, m.To)
 	if len(clip.Segments) < 2 {
 		return
 	}
@@ -602,6 +608,9 @@ func (a *App) State() State {
 	return st
 }
 
+// kindProgress بدأ الحفظ: يطلع فوق اللعبة فقط، لأن النافذة تعرض بطاقة المقطع نفسها.
+const kindProgress = 3
+
 func (a *App) toast(kind int, title, body, clip string) {
 	title, body = lang.T(title), lang.T(body)
 	a.mu.Lock()
@@ -612,7 +621,7 @@ func (a *App) toast(kind int, title, body, clip string) {
 	a.notice = &Notice{seq, kind, title, body, clip}
 	a.mu.Unlock()
 	if a.Cfg.Get().Toast {
-		a.Shell.Toast(kind, title, body)
+		a.Shell.Toast(kind%kindProgress, title, body)
 	}
 	a.changed()
 }

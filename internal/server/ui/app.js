@@ -127,7 +127,7 @@ function onState(st) {
   else if (old.saving !== st.saving && S.view.name === 'lib' && !Lib.sel.size) Lib.list();
   navigate(st.nav);
   const n = st.notice;
-  if (n && n.seq > S.notice) { S.notice = n.seq; toast(n.title, { sub: n.body, bad: n.kind === 2 && !st.engine.paused, ...(n.clip ? { action: tr('افتحه'), run: () => loadClips().then(() => go('clip', n.clip)) } : {}) }); }
+  if (n && n.seq > S.notice) { S.notice = n.seq; if (n.kind !== 3) toast(n.title, { sub: n.body, bad: n.kind === 2 && !st.engine.paused, ...(n.clip ? { action: tr('افتحه'), run: () => loadClips().then(() => go('clip', n.clip)) } : {}) }); }
 }
 
 document.addEventListener('keydown', (e) => {
