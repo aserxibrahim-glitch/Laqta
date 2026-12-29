@@ -209,6 +209,12 @@ func extract(f *zip.File, dst string) error {
 }
 
 // Run يشغّل ffmpeg لمهمة قصيرة (قص، تجميع...) بأولوية منخفضة، ويرجع رسالة الخطأ لو فشل.
+// Quick لشغلة خفيفة ينتظرها المستخدم (صورة مصغرة): أولوية عادية حتى ما تتأخر وراء اللعبة.
+func Quick(ctx context.Context, bin string, args ...string) error {
+	_, err := Output(ctx, bin, append([]string{"-hide_banner", "-loglevel", "error", "-y", "-nostdin", "-threads", "2"}, args...)...)
+	return err
+}
+
 func Run(ctx context.Context, bin string, stdin io.Reader, onTime func(sec float64), args ...string) error {
 	full := []string{"-hide_banner", "-loglevel", "error", "-y"}
 	if stdin == nil {
@@ -255,7 +261,7 @@ func Run(ctx context.Context, bin string, stdin io.Reader, onTime func(sec float
 // Output يشغّل الأداة ويرجع مخرجاتها كاملة.
 func Output(ctx context.Context, bin string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, bin, args...)
-	win.Background(cmd)
+	win.Hidden(cmd)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Start(); err != nil {

@@ -46,8 +46,10 @@ const Lib = {
     const list = this.filtered();
     const total = list.reduce((a, c) => a + c.size, 0);
     $('.tools h1').innerHTML = `${esc(this.title())} <small>${count(list.length)}${list.length ? ' · <span class="num">' + bytes(total) + '</span>' : ''}</small>`;
-    if (!list.length) { box.innerHTML = this.empty(); return this.paint(); }
-    let html = '', day = null, open = false;
+    // المقطع يبان مكانه من لحظة ما تضغط الاختصار
+    const soon = S.state.saving && this.sort === 'new' && !this.q && !this.kind && ['all', 'g:' + S.state.folder].includes(S.view.filter) ? this.pending() : '';
+    if (!list.length && !soon) { box.innerHTML = this.empty(); return this.paint(); }
+    let html = soon, day = soon ? tr('اليوم') : null, open = !!soon;
     const dated = this.sort === 'new' || this.sort === 'old';
     if (!dated) html += '<div class="grid">';
     for (const c of list) {
@@ -59,6 +61,11 @@ const Lib = {
     }
     box.innerHTML = html + '</div>';
     this.paint();
+  },
+
+  pending() {
+    return `<h2 class="day">${tr('اليوم')}</h2><div class="grid"><article class="card soon" aria-busy="true"><div class="shot"><i></i></div>
+      <span class="t">${tr('جاري الحفظ')}</span><span class="m">${esc(gameName(S.state.folder))}</span></article>`;
   },
 
   card(c) {
@@ -98,7 +105,7 @@ const Lib = {
 
   click(e) {
     const card = e.target.closest('.card');
-    if (!card) return;
+    if (!card?.dataset.id) return;
     const id = card.dataset.id;
     if (e.target.closest('[data-fav]')) {
       const c = S.clips.find((x) => x.id === id);
@@ -118,7 +125,7 @@ const Lib = {
   /* معاينة سريعة لما توقف بالماوس على المقطع */
   hover(e) {
     const card = e.target.closest('.card');
-    if (!card || card === this.hot) return;
+    if (!card?.dataset.id || card === this.hot) return;
     this.hot = card;
     clearTimeout(this.timer);
     const off = () => { clearTimeout(this.timer); $('video', card)?.remove(); this.hot = null; };

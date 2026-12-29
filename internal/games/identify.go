@@ -32,6 +32,13 @@ var known = map[string]string{
 	"escapefromtarkov.exe": "Escape from Tarkov", "discovery.exe": "THE FINALS",
 }
 
+// مشغّلات الحماية من الغش: تفتح قبل اللعبة من نفس مجلدها، ومشتركة بين ألعاب كثيرة،
+// فما تطلع في القائمة لحالها وما ينطبق عليها أي تعديل.
+var helpers = map[string]bool{
+	"start_protected_game.exe": true, "eac_launcher.exe": true, "easyanticheat_eos_setup.exe": true,
+	"easyanticheat_setup.exe": true, "beservice.exe": true, "belauncher.exe": true, "crashreportclient.exe": true,
+}
+
 // برامج مو ألعاب حتى لو كانت ملء الشاشة.
 var notGames = map[string]bool{}
 
@@ -78,6 +85,9 @@ func Identify(w win.Window, rules map[string]config.GameRule, describe func(stri
 		return "", false
 	}
 	rule, has := rules[exe]
+	if helpers[exe] {
+		rule, has = config.GameRule{}, false
+	}
 	if has && rule.Ignore {
 		return "", false
 	}

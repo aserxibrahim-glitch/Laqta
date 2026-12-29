@@ -1,7 +1,9 @@
 package lang
 
 var en = map[string]string{
-	"لقطة": "Laqta",
+	"جاري حفظ الكليب": "Saving clip",
+	"آخر %s":          "Last %s",
+	"لقطة":            "Laqta",
 	"لقطة: ريبلاي وتسجيل شاشة": "Laqta: instant replay and screen recorder",
 
 	// الإشعارات

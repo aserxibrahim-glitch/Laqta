@@ -240,11 +240,16 @@ func Unique(path string) string {
 
 // Add يسجّل ملف جديد في المكتبة.
 func (l *Library) Add(path, kind string, markers []float64, created time.Time) (Clip, error) {
-	fi, err := os.Stat(path)
+	in, err := ffmpeg.Probe(context.Background(), l.Tools().FFprobe, path)
 	if err != nil {
 		return Clip{}, err
 	}
-	in, err := ffmpeg.Probe(context.Background(), l.Tools().FFprobe, path)
+	return l.AddKnown(path, kind, markers, created, in)
+}
+
+// AddKnown نفس Add لملف نعرف معلوماته من قبل.
+func (l *Library) AddKnown(path, kind string, markers []float64, created time.Time, in ffmpeg.Info) (Clip, error) {
+	fi, err := os.Stat(path)
 	if err != nil {
 		return Clip{}, err
 	}
@@ -404,7 +409,7 @@ func (l *Library) Thumb(ctx context.Context, id string) (string, error) {
 		at = c.Markers[0]
 	}
 	grab := func(sec float64) error {
-		return ffmpeg.Run(ctx, l.Tools().FFmpeg, nil, nil, "-ss", fmt.Sprintf("%.2f", sec), "-i", c.Path,
+		return ffmpeg.Quick(ctx, l.Tools().FFmpeg, "-ss", fmt.Sprintf("%.2f", sec), "-i", c.Path,
 			"-map", "0:v:0", "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", "-f", "mjpeg", tmp)
 	}
 	if err := grab(at); err != nil {

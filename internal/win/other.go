@@ -15,6 +15,7 @@ import (
 )
 
 func Background(c *exec.Cmd) {}
+func Hidden(c *exec.Cmd)     {}
 func Realtime(c *exec.Cmd)   {}
 func Adopt(c *exec.Cmd)      {}
 func Alive(pid uint32) bool  { return true }

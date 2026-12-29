@@ -153,13 +153,20 @@ const Settings = {
     const seen = await api('GET', 'apps').catch(() => []);
     if (!box?.isConnected) return;
     const rules = S.config.games, map = new Map(seen.map((a) => [a.exe, a]));
-    for (const [exe, r] of Object.entries(rules)) if (!map.has(exe) && (r.name || r.ignore || r.isGame)) map.set(exe, { exe, name: r.name || exe, isGame: !r.ignore });
-    const list = [...map.values()].sort((a, b) => b.isGame - a.isGame || a.exe.localeCompare(b.exe));
+    const helper = /^(start_protected_game|eac_launcher|easyanticheat.*|beservice|belauncher|crashreportclient)\.exe$/;
+    for (const [exe, r] of Object.entries(rules)) if (!map.has(exe) && !helper.test(exe) && (r.name || r.ignore || r.isGame)) map.set(exe, { exe, name: r.name || exe, isGame: !r.ignore });
+    // اللعبة اللي لها أكثر من ملف تشغيل تطلع في سطر واحد، والتعديل ينطبق عليها كلها.
+    const groups = new Map();
+    for (const a of map.values()) {
+      const name = rules[a.exe]?.name || a.name, g = groups.get(name.toLowerCase());
+      if (g) { g.exes.push(a.exe); g.isGame ||= a.isGame; } else groups.set(name.toLowerCase(), { name, exes: [a.exe], isGame: a.isGame });
+    }
+    const list = [...groups.values()].sort((a, b) => b.isGame - a.isGame || a.name.localeCompare(b.name));
     if (!list.length) { box.innerHTML = `<small style="color:var(--faint)">${tr('افتح لعبة وارجع هنا، تلقاها بالقائمة.')}</small>`; return; }
-    box.innerHTML = list.map((a) => `<div class="approw" data-exe="${esc(a.exe)}"><input class="field" value="${esc(rules[a.exe]?.name || a.name)}" aria-label="${tr('اسم المجلد')}" ${a.isGame ? '' : 'disabled'} maxlength="60"><code title="${esc(a.exe)}">${esc(a.exe)}</code>
+    box.innerHTML = list.map((a) => `<div class="approw"><input class="field" value="${esc(a.name)}" aria-label="${tr('اسم المجلد')}" ${a.isGame ? '' : 'disabled'} maxlength="60"><code title="${esc(a.exes.join('\n'))}">${esc(a.exes[0])}${a.exes.length > 1 ? ' +' + (a.exes.length - 1) : ''}</code>
       <div class="seg"><button data-g="1" class="${a.isGame ? 'on' : ''}">${tr('لعبة')}</button><button data-g="" class="${a.isGame ? '' : 'on'}">${tr('مو لعبة')}</button></div></div>`).join('');
-    $$('.approw', box).forEach((row) => {
-      const exe = row.dataset.exe, put = async (r) => { await this.save({ games: { [exe]: { ...rules[exe], ...r } } }); setTimeout(() => this.apps(), 1300); };
+    $$('.approw', box).forEach((row, n) => {
+      const put = async (r) => { await this.save({ games: Object.fromEntries(list[n].exes.map((exe) => [exe, { ...rules[exe], ...r }])) }); setTimeout(() => this.apps(), 1300); };
       $('input', row).onchange = (e) => put({ name: e.target.value.trim() });
       $$('[data-g]', row).forEach((b) => { b.onclick = () => put(b.dataset.g ? { isGame: true, ignore: false } : { ignore: true, isGame: false }); });
     });

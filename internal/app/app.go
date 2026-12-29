@@ -22,7 +22,7 @@ import (
 	"laqta/internal/win"
 )
 
-const Version = "1.2.0"
+const Version = "1.3.0"
 
 // Download حالة تحميل محرك الفيديو.
 type Download struct {
@@ -80,28 +80,28 @@ type App struct {
 
 	meter win.Meter
 
-	mu        sync.Mutex
-	tools     ffmpeg.Tools
-	dl        Download
-	keyErrs   map[string]string
-	libRev    int
-	saving    int
-	lastSave  time.Time
-	bookmarks []time.Time
-	notice    *Notice
-	nav       Nav
-	usage     win.Usage
-	subs      map[chan struct{}]bool
-	closing   bool
-	suspended bool
-	storageMu sync.Mutex
-	ctx       context.Context
-	stop      context.CancelFunc
-	ding      []byte
+	mu         sync.Mutex
+	tools      ffmpeg.Tools
+	dl         Download
+	keyErrs    map[string]string
+	libRev     int
+	saving     int
+	lastSave   time.Time
+	bookmarks  []time.Time
+	notice     *Notice
+	nav        Nav
+	usage      win.Usage
+	subs       map[chan struct{}]bool
+	closing    bool
+	suspended  bool
+	storageMu  sync.Mutex
+	ctx        context.Context
+	stop       context.CancelFunc
+	ding, buzz []byte
 }
 
 func New(data string) *App {
-	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, ding: makeDing()}
+	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, ding: makeDing(), buzz: makeBuzz()}
 	a.ctx, a.stop = context.WithCancel(context.Background())
 	a.Cfg = config.Open(filepath.Join(data, "config.json"))
 	lang.Set(a.Cfg.Get().Language)
@@ -220,9 +220,12 @@ func (a *App) SaveReplay(seconds int) (string, error) {
 	a.lastSave = time.Now()
 	a.mu.Unlock()
 	folder, at := a.Tracker.Folder(), time.Now()
+	a.setSaving(1)
+	defer a.setSaving(-1)
+	a.toast(0, "جاري حفظ الكليب", fmt.Sprintf(lang.T("آخر %s"), human(float64(seconds)))+" · "+Label(folder), "")
 	clip, err := a.Engine.Replay(time.Duration(seconds) * time.Second)
 	if err != nil {
-		a.toast(2, "ما انحفظ الكليب", err.Error(), "")
+		a.failed("ما انحفظ الكليب", err)
 		return "", err
 	}
 	defer clip.Release()
@@ -240,15 +243,16 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 		}
 	}
 	a.mu.Unlock()
-	paths, err := clip.Write(context.Background(), a.Tools(), func(int) string { return a.Lib.NewPath(folder, at) })
+	began := time.Now()
+	parts, err := clip.Write(context.Background(), a.Tools(), func(int) string { return a.Lib.NewPath(folder, at) })
 	id := ""
 	var dur float64
-	for i, p := range paths {
+	for i, p := range parts {
 		m := marks
 		if i > 0 {
 			m = nil
 		}
-		if c, e := a.Lib.Add(p, kind, m, at); e == nil {
+		if c, e := a.Lib.AddKnown(p.Path, kind, m, at, p.Info); e == nil {
 			dur += c.Info.Duration
 			if id == "" {
 				id = c.ID
@@ -259,18 +263,33 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 	}
 	if err != nil {
 		log.Printf("save failed: %v", err)
-		a.toast(2, "صار خطأ في الحفظ", err.Error(), "")
+		a.failed(map[string]string{library.KindReplay: "ما انحفظ الكليب"}[kind], err)
 		return id, err
 	}
+	log.Printf("saved %s of %s in %v (%v since the shortcut)", human(dur), kind, time.Since(began).Round(time.Millisecond), time.Since(at).Round(time.Millisecond))
+	a.libChanged() // يطلع في المكتبة أول شيء
+	go a.Lib.Thumb(a.ctx, id)
 	a.toast(0, title, fmt.Sprintf("%s · %s", Label(folder), human(dur)), id)
 	if a.Cfg.Get().Sound {
 		win.PlaySound(a.ding)
 	}
 	if n := a.Lib.Enforce(int64(a.Cfg.Get().StorageLimitGB) << 30); n > 0 {
 		log.Printf("storage limit: removed %d old clips", n)
+		a.libChanged()
 	}
-	a.libChanged()
 	return id, nil
+}
+
+// failed إشعار واضح وصوت مختلف، حتى تعرف إن المقطع ما انحفظ وأنت داخل اللعبة.
+func (a *App) failed(title string, err error) {
+	if title == "" {
+		title = "ما انحفظ التسجيل"
+	}
+	log.Printf("%s: %v", title, err)
+	a.toast(2, title, err.Error(), "")
+	if a.Cfg.Get().Sound {
+		win.PlaySound(a.buzz)
+	}
 }
 
 // Label اسم المجلد كما يظهر للمستخدم.
@@ -328,7 +347,7 @@ func (a *App) stopRecording() (string, error) {
 		if !a.Engine.Status().Recording {
 			os.Remove(a.recFile())
 		}
-		a.toast(2, "ما انحفظ التسجيل", err.Error(), "")
+		a.failed("ما انحفظ التسجيل", err)
 		return "", err
 	}
 	defer clip.Release()

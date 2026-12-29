@@ -64,10 +64,15 @@ func (t *Tracker) sample(describe func(string) string) {
 	}
 	t.mu.Lock()
 	before, beforePID := t.front, t.gamePID
-	if exe := Exe(w.Path); ok && exe != "" && exe != "laqta.exe" && exe != "explorer.exe" && !systemUI(w) {
+	if exe := Exe(w.Path); ok && exe != "" && exe != "laqta.exe" && exe != "explorer.exe" && !systemUI(w) && !helpers[exe] {
 		a := App{Exe: exe, Name: name, IsGame: isGame, Seen: time.Now()}
 		if !isGame {
-			a.Name = FolderName(nameFor(w, exe, describe))
+			// نفس اسمها وهي لعبة، حتى تبقى مع باقي ملفات اللعبة في سطر واحد.
+			n, ok := detect(w, exe, describe)
+			if !ok {
+				n = nameFor(w, exe, describe)
+			}
+			a.Name = FolderName(n)
 		}
 		t.recent[exe] = a
 	}

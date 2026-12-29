@@ -47,6 +47,11 @@ const (
 	aboveNormalPriority = 0x00008000
 )
 
+// Hidden يخفي نافذة الأمر، بأولوية عادية.
+func Hidden(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
+}
+
 // Background يخفي نافذة الأمر ويعطيه أولوية منخفضة حتى ما يأثر على اللعبة.
 func Background(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow | belowNormalPriority}

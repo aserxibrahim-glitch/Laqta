@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -48,7 +49,7 @@ func (c *Clip) Offset(t time.Time) (float64, bool) {
 
 // Write يجمع الأجزاء بدون إعادة ترميز. غالبًا يطلع ملف واحد، وأكثر من ملف فقط
 // لو تغيّرت دقة الشاشة وسط التسجيل.
-func (c *Clip) Write(ctx context.Context, t ffmpeg.Tools, dst func(part int) string) ([]string, error) {
+func (c *Clip) Write(ctx context.Context, t ffmpeg.Tools, dst func(part int) string) ([]Part, error) {
 	if len(c.Segments) == 0 {
 		return nil, fmt.Errorf("ما فيه شيء مسجّل للحين")
 	}
@@ -81,13 +82,14 @@ func (c *Clip) Write(ctx context.Context, t ffmpeg.Tools, dst func(part int) str
 			parts = append(parts, part{spec, [][]Segment{r}})
 		}
 	}
-	var out []string
+	var out []Part
 	for i, p := range parts {
 		path := dst(i)
-		if err := writePart(ctx, t, p.runs, path); err != nil {
+		info, err := writePart(ctx, t, p.runs, path)
+		if err != nil {
 			return out, err
 		}
-		out = append(out, path)
+		out = append(out, Part{path, info})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("الأجزاء المسجلة غير صالحة")
@@ -95,11 +97,42 @@ func (c *Clip) Write(ctx context.Context, t ffmpeg.Tools, dst func(part int) str
 	return out, nil
 }
 
-func probeInit(ctx context.Context, t ffmpeg.Tools, run []Segment) (ffmpeg.Info, error) {
-	return ffmpeg.Probe(ctx, t.FFprobe, filepath.Join(filepath.Dir(run[0].Path), initName))
+// Part ملف جاهز، ومعلوماته معروفة فما نحتاج نفحصه مرة ثانية.
+type Part struct {
+	Path string
+	Info ffmpeg.Info
 }
 
-func writePart(ctx context.Context, t ffmpeg.Tools, runs [][]Segment, path string) (err error) {
+func probeInit(ctx context.Context, t ffmpeg.Tools, run []Segment) (ffmpeg.Info, error) {
+	path := filepath.Join(filepath.Dir(run[0].Path), initName)
+	if in, err := readInit(path); err == nil {
+		return in.info(), nil
+	}
+	return ffmpeg.Probe(ctx, t.FFprobe, path)
+}
+
+// writePart يكتب مباشرة، ولو صار شيء غير متوقع يرجع لـ FFmpeg.
+func writePart(ctx context.Context, t ffmpeg.Tools, runs [][]Segment, path string) (info ffmpeg.Info, err error) {
+	tmp := strings.TrimSuffix(path, ".mp4") + ".part"
+	for try := 0; try < 2; try++ { // مرتين: لو انحذف مجلد اللعبة وسط الحفظ مثلًا
+		if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return info, err
+		}
+		if info, err = joinMP4(runs, tmp); err == nil {
+			if err = os.Rename(tmp, path); err == nil {
+				return info, nil
+			}
+		}
+		os.Remove(tmp)
+		log.Printf("direct save failed: %v", err)
+	}
+	if err = remuxPart(ctx, t, runs, path); err != nil {
+		return info, err
+	}
+	return ffmpeg.Probe(ctx, t.FFprobe, path)
+}
+
+func remuxPart(ctx context.Context, t ffmpeg.Tools, runs [][]Segment, path string) (err error) {
 	if err = os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}

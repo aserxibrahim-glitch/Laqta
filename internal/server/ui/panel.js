@@ -59,8 +59,8 @@ function quality() {
 function strip() {
   const pages = Math.max(1, Math.ceil(P.clips.length / PER));
   P.page = Math.min(P.page, pages - 1);
-  const list = P.clips.slice(P.page * PER, P.page * PER + PER);
-  return `<div class="strip"><button class="btn" data-page="-1" aria-label="${tr('الأحدث')}" ${P.page ? '' : 'disabled'}>${icon('left')}</button><div class="shots">${list.length ? list.map((c) => `<button class="shot" data-clip="${c.id}" title="${esc(c.title)}" aria-label="${esc(gameName(c.game))} ${clock(c.info.duration)}"><img src="/thumb/${c.id}?v=${c.modTime}" alt=""><span class="num">${clock(c.info.duration + 0.3)}</span></button>`).join('') : `<p>${tr('أول كليب تحفظه يطلع هنا')}</p>`}</div>
+  const list = P.clips.slice(P.page * PER, P.page * PER + PER - (P.state.saving && !P.page ? 1 : 0));
+  return `<div class="strip"><button class="btn" data-page="-1" aria-label="${tr('الأحدث')}" ${P.page ? '' : 'disabled'}>${icon('left')}</button><div class="shots">${P.state.saving && !P.page ? `<span class="shot soon" role="status" aria-label="${tr('جاري الحفظ')}"><i></i></span>` : ''}${list.length ? list.map((c) => `<button class="shot" data-clip="${c.id}" title="${esc(c.title)}" aria-label="${esc(gameName(c.game))} ${clock(c.info.duration)}"><img src="/thumb/${c.id}?v=${c.modTime}" alt=""><span class="num">${clock(c.info.duration + 0.3)}</span></button>`).join('') : `<p>${tr('أول كليب تحفظه يطلع هنا')}</p>`}</div>
     <button class="btn" data-page="1" aria-label="${tr('الأقدم')}" ${P.page < pages - 1 ? '' : 'disabled'}>${icon('right')}</button></div>`;
 }
 

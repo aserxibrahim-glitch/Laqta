@@ -88,6 +88,9 @@ select.field { appearance: none; padding-inline-end: 32px; cursor: pointer; back
 .card .shot { position: relative; aspect-ratio: 16/9; background: var(--raised); border-radius: var(--r); overflow: hidden; }
 .card img, .card video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card video { position: absolute; inset: 0; }
+.card.soon { cursor: default; }
+.card.soon i { position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--blue); animation: turn .8s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
 .card .shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); pointer-events: none; }
 .card:hover .shot::after { box-shadow: inset 0 0 0 2px var(--blue); }
 .card.sel .shot::after { box-shadow: inset 0 0 0 3px var(--blue); }

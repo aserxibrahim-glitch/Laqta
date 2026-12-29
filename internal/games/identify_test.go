@@ -14,7 +14,7 @@ func TestIdentify(t *testing.T) {
 		}
 		return ""
 	}
-	rules := map[string]config.GameRule{"vlc.exe": {IsGame: true}, "badgame.exe": {Ignore: true}, "cs2.exe": {Name: "CS2"}}
+	rules := map[string]config.GameRule{"vlc.exe": {IsGame: true}, "badgame.exe": {Ignore: true}, "start_protected_game.exe": {Ignore: true}, "cs2.exe": {Name: "CS2"}}
 	for _, c := range []struct {
 		w    win.Window
 		name string
@@ -36,6 +36,7 @@ func TestIdentify(t *testing.T) {
 		{win.Window{Path: `C:\x\badgame.exe`, Fullscreen: true}, "", false},
 		{win.Window{Path: `C:\x\cs2.exe`}, "CS2", true},
 		{win.Window{Path: `C:\Windows\System32\LogonUI2.exe`, Fullscreen: true}, "", false},
+		{win.Window{Path: `D:\steamapps\common\Rematch\start_protected_game.exe`}, "Rematch", true},
 		{win.Window{}, "", false},
 	} {
 		n, ok := Identify(c.w, rules, desc)
