@@ -14,6 +14,7 @@ import (
 
 	"laqta/internal/config"
 	"laqta/internal/ffmpeg"
+	"laqta/internal/lang"
 	"laqta/internal/win"
 )
 
@@ -236,13 +237,13 @@ func (p Pipeline) test(ctx context.Context, bin, dir string, fps int) error {
 	win.Adopt(cmd)
 	err := cmd.Wait()
 	if ctx.Err() != nil {
-		return fmt.Errorf("%s: انتهى الوقت بدون نتيجة", p.ID)
+		return fmt.Errorf(lang.T("%s: انتهى الوقت بدون نتيجة"), p.ID)
 	}
 	if err != nil {
 		return fmt.Errorf("%s: %s", p.ID, ffmpeg.Tail(errb.String(), 1500))
 	}
 	if _, err := os.Stat(filepath.Join(dir, segName(1))); err != nil {
-		return fmt.Errorf("%s: ما قطّع الأجزاء. %s", p.ID, ffmpeg.Tail(errb.String(), 200))
+		return fmt.Errorf(lang.T("%s: ما قطّع الأجزاء. %s"), p.ID, ffmpeg.Tail(errb.String(), 200))
 	}
 	return nil
 }

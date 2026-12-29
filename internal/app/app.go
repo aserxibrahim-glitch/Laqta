@@ -17,11 +17,12 @@ import (
 	"laqta/internal/config"
 	"laqta/internal/ffmpeg"
 	"laqta/internal/games"
+	"laqta/internal/lang"
 	"laqta/internal/library"
 	"laqta/internal/win"
 )
 
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 // Download حالة تحميل محرك الفيديو.
 type Download struct {
@@ -74,6 +75,7 @@ type App struct {
 		TogglePanel()
 		ClosePanel(focus uintptr)
 		ShowMain()
+		Retitle()
 	}
 
 	meter win.Meter
@@ -101,6 +103,7 @@ func New(data string) *App {
 	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, ding: makeDing()}
 	a.ctx, a.stop = context.WithCancel(context.Background())
 	a.Cfg = config.Open(filepath.Join(data, "config.json"))
+	lang.Set(a.Cfg.Get().Language)
 	a.tools = ffmpeg.Find(a.binDir())
 	a.Lib = library.New(func() string { return a.Cfg.Get().ClipsDir }, a.Tools, filepath.Join(data, "cache"))
 	a.Lib.OnChange = a.libChanged
@@ -270,7 +273,7 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 // Label اسم المجلد كما يظهر للمستخدم.
 func Label(folder string) string {
 	if folder == games.Desktop {
-		return "سطح المكتب"
+		return lang.T("سطح المكتب")
 	}
 	return folder
 }
@@ -279,11 +282,11 @@ func human(sec float64) string {
 	s := int(sec + 0.5)
 	switch {
 	case s < 60:
-		return fmt.Sprintf("%d ثانية", s)
+		return fmt.Sprintf(lang.T("%d ثانية"), s)
 	case s < 3600:
-		return fmt.Sprintf("%d:%02d دقيقة", s/60, s%60)
+		return fmt.Sprintf(lang.T("%d:%02d دقيقة"), s/60, s%60)
 	}
-	return fmt.Sprintf("%d:%02d:%02d ساعة", s/3600, s/60%60, s%60)
+	return fmt.Sprintf(lang.T("%d:%02d:%02d ساعة"), s/3600, s/60%60, s%60)
 }
 
 type recMark struct {
@@ -307,7 +310,7 @@ func (a *App) ToggleRecording() error {
 	key := a.Cfg.Get().Hotkeys[config.KeyRecord]
 	body := ""
 	if key != "" {
-		body = "للإيقاف: " + ltr(key)
+		body = lang.T("للإيقاف: ") + ltr(key)
 	}
 	a.toast(1, "بدأ التسجيل", body, "")
 	return nil
@@ -396,7 +399,7 @@ func (a *App) DownloadTools() {
 		a.mu.Lock()
 		a.dl.Active = false
 		if err != nil {
-			a.dl.Error = "ما اكتمل التحميل: " + err.Error()
+			a.dl.Error = lang.T("ما اكتمل التحميل: ") + lang.T(err.Error())
 		} else {
 			a.tools = ffmpeg.Find(a.binDir())
 		}
@@ -431,6 +434,10 @@ func (a *App) UpdateConfig(raw []byte) (config.Config, error) {
 	}
 	if fmt.Sprint(old.Hotkeys) != fmt.Sprint(now.Hotkeys) {
 		a.applyHotkeys(now.Hotkeys)
+	}
+	if old.Language != now.Language {
+		lang.Set(now.Language)
+		a.Windows.Retitle()
 	}
 	if old.ClipsDir != now.ClipsDir {
 		a.libChanged()
@@ -556,7 +563,15 @@ func (a *App) State() State {
 		Jobs: a.Lib.Jobs(), DiskFree: win.DiskFree(a.Cfg.Get().ClipsDir)}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	st.Usage, st.Download, st.KeyErrors, st.LibRev, st.Saving, st.Notice = a.usage, a.dl, a.keyErrs, a.libRev, a.saving > 0, a.notice
+	st.Engine.Error, st.Engine.Pipeline = lang.T(st.Engine.Error), lang.T(st.Engine.Pipeline)
+	for i := range st.Jobs {
+		st.Jobs[i].Error = lang.T(st.Jobs[i].Error)
+	}
+	keyErrs := make(map[string]string, len(a.keyErrs))
+	for k, e := range a.keyErrs {
+		keyErrs[k] = lang.T(e)
+	}
+	st.Usage, st.Download, st.KeyErrors, st.LibRev, st.Saving, st.Notice = a.usage, a.dl, keyErrs, a.libRev, a.saving > 0, a.notice
 	if a.nav.To != "" && time.Since(a.nav.at) < 15*time.Second {
 		n := a.nav
 		st.Nav = &n
@@ -565,6 +580,7 @@ func (a *App) State() State {
 }
 
 func (a *App) toast(kind int, title, body, clip string) {
+	title, body = lang.T(title), lang.T(body)
 	a.mu.Lock()
 	seq := 1
 	if a.notice != nil {
@@ -581,22 +597,22 @@ func (a *App) toast(kind int, title, body, clip string) {
 func (a *App) trayLoop() {
 	for {
 		s := a.Engine.Status()
-		icon, tip := win.TrayIdle, "لقطة — "
+		icon, tip := win.TrayIdle, lang.T("لقطة")+" - "
 		switch {
 		case s.Recording && !s.Paused:
-			icon, tip = win.TrayRecording, tip+"يسجّل الآن"
+			icon, tip = win.TrayRecording, tip+lang.T("يسجّل الآن")
 		case s.State == capture.StateRunning:
-			tip += "الريبلاي شغال"
+			tip += lang.T("الريبلاي شغال")
 		case s.State == capture.StatePaused:
-			icon, tip = win.TrayPaused, tip+"موقف مؤقتًا"
+			icon, tip = win.TrayPaused, tip+lang.T("موقف مؤقتًا")
 		case s.State == capture.StateWaiting || s.State == capture.StateLocked:
-			icon, tip = win.TrayPaused, tip+"ينتظر لعبة"
+			icon, tip = win.TrayPaused, tip+lang.T("ينتظر لعبة")
 		case s.State == capture.StateError:
-			icon, tip = win.TrayPaused, tip+"فيه مشكلة، افتح البرنامج"
+			icon, tip = win.TrayPaused, tip+lang.T("فيه مشكلة، افتح البرنامج")
 		case s.State == capture.StateSetup:
-			icon, tip = win.TrayPaused, tip+"يحتاج إعداد"
+			icon, tip = win.TrayPaused, tip+lang.T("يحتاج إعداد")
 		default:
-			icon, tip = win.TrayPaused, tip+"جاهز"
+			icon, tip = win.TrayPaused, tip+lang.T("جاهز")
 		}
 		a.Shell.SetTray(icon, tip)
 		select {

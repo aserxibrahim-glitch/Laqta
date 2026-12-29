@@ -1,6 +1,8 @@
 package win
 
 import (
+	"laqta/internal/lang"
+
 	"os"
 	"runtime"
 	"sync"
@@ -137,6 +139,20 @@ func MonitorScale(mon uintptr) float64 {
 		return float64(x) / 96
 	}
 	return 1
+}
+
+// SetTitle يغيّر عنوان نافذة مفتوحة (لما تتغير اللغة).
+func SetTitle(class, title string) {
+	if h, _, _ := user32.NewProc("FindWindowW").Call(uintptr(w16(class)), 0); h != 0 {
+		// WM_SETTEXT مع SMTO_ABORTIFHUNG
+		user32.NewProc("SendMessageTimeoutW").Call(h, 0x000C, 0, uintptr(w16(title)), 0x2, 500, 0)
+	}
+}
+
+// UIArabic هل واجهة ويندوز عربية.
+func UIArabic() bool {
+	id, _, _ := kernel32.NewProc("GetUserDefaultUILanguage").Call()
+	return id&0x3FF == 0x01
 }
 
 // AllowForeground يسمح لعملية الواجهة تطلع للأمام.
@@ -326,20 +342,27 @@ func (s *Shell) paintToast() {
 	px := func(v float64) int32 { return int32(v * s.scale) }
 	fill(rc, 0x14100E) // BGR
 	accent := [3]uintptr{0xFFC47C, 0x5A5AFF, 0x4FB0FF}[s.toastKind]
-	fill(rect{rc.R - px(4), 0, rc.R, rc.B}, accent)
+	// العربي: الخط الملون والنص على اليمين. الإنجليزي: على اليسار.
+	bar, left, right := rect{rc.R - px(4), 0, rc.R, rc.B}, px(14), rc.R-px(18)
+	flags := uintptr(0x4 | 0x20 | 0x8000 | 0x800) // VCENTER | SINGLELINE | END_ELLIPSIS | NOPREFIX
+	if lang.RTL() {
+		flags |= 0x2 | 0x20000 // RIGHT | RTLREADING
+	} else {
+		bar, left, right = rect{0, 0, px(4), rc.B}, px(18), rc.R-px(14)
+	}
+	fill(bar, accent)
 	gdi32.NewProc("SetBkMode").Call(dc, 1)
 	draw := func(text string, font, color uintptr, r rect) {
 		gdi32.NewProc("SelectObject").Call(dc, font)
 		gdi32.NewProc("SetTextColor").Call(dc, color)
-		// RIGHT | VCENTER | SINGLELINE | END_ELLIPSIS | NOPREFIX | RTLREADING
-		user32.NewProc("DrawTextW").Call(dc, uintptr(w16(text)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), 0x2|0x4|0x20|0x8000|0x800|0x20000)
+		user32.NewProc("DrawTextW").Call(dc, uintptr(w16(text)), ^uintptr(0), uintptr(unsafe.Pointer(&r)), flags)
 	}
 	if s.toastBody == "" {
-		draw(s.toastTitle, s.fontT, 0xFFFFFF, rect{px(14), 0, rc.R - px(18), rc.B})
+		draw(s.toastTitle, s.fontT, 0xFFFFFF, rect{left, 0, right, rc.B})
 		return
 	}
-	draw(s.toastTitle, s.fontT, 0xFFFFFF, rect{px(14), px(9), rc.R - px(18), px(35)})
-	draw(s.toastBody, s.fontB, 0xB8A89C, rect{px(14), px(35), rc.R - px(18), px(59)})
+	draw(s.toastTitle, s.fontT, 0xFFFFFF, rect{left, px(9), right, px(35)})
+	draw(s.toastBody, s.fontB, 0xB8A89C, rect{left, px(35), right, px(59)})
 }
 
 func (s *Shell) menu() {
@@ -354,21 +377,24 @@ func (s *Shell) menu() {
 		}
 		return b
 	}
-	add(CmdOpen, "افتح لقطة")
-	add(CmdLibrary, "المكتبة والإعدادات")
-	add(CmdFolder, "مجلد المقاطع")
+	add(CmdOpen, lang.T("افتح لقطة"))
+	add(CmdLibrary, lang.T("المكتبة والإعدادات"))
+	add(CmdFolder, lang.T("مجلد المقاطع"))
 	app.Call(m, 0x800, 0, 0)
-	add(CmdSave, "احفظ آخر لقطة")
-	add(CmdRecord, pick(rec, "أوقف التسجيل", "ابدأ التسجيل"))
-	add(CmdPause, pick(paused, "كمّل الالتقاط", "إيقاف مؤقت"))
+	add(CmdSave, lang.T("احفظ آخر لقطة"))
+	add(CmdRecord, lang.T(pick(rec, "أوقف التسجيل", "ابدأ التسجيل")))
+	add(CmdPause, lang.T(pick(paused, "كمّل الالتقاط", "إيقاف مؤقت")))
 	app.Call(m, 0x800, 0, 0)
-	add(CmdQuit, "إغلاق البرنامج")
+	add(CmdQuit, lang.T("إغلاق البرنامج"))
 	user32.NewProc("SetMenuDefaultItem").Call(m, CmdOpen, 0)
 	var p point
 	user32.NewProc("GetCursorPos").Call(uintptr(unsafe.Pointer(&p)))
 	user32.NewProc("SetForegroundWindow").Call(s.hwnd)
-	// RETURNCMD | NONOTIFY | RIGHTBUTTON | LAYOUTRTL
-	cmd, _, _ := user32.NewProc("TrackPopupMenu").Call(m, 0x100|0x80|0x2|0x8000, uintptr(p.X), uintptr(p.Y), 0, s.hwnd, 0)
+	flags := uintptr(0x100 | 0x80 | 0x2) // RETURNCMD | NONOTIFY | RIGHTBUTTON
+	if lang.RTL() {
+		flags |= 0x8000 // LAYOUTRTL
+	}
+	cmd, _, _ := user32.NewProc("TrackPopupMenu").Call(m, flags, uintptr(p.X), uintptr(p.Y), 0, s.hwnd, 0)
 	procPostMessage.Call(s.hwnd, 0, 0, 0)
 	if cmd != 0 {
 		go s.OnCmd(int(cmd))

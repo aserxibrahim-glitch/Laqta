@@ -4,40 +4,40 @@ const P = { config: null, state: null, clips: [], page: 0, open: '', notice: 0 }
 const PER = 4;
 
 const row = (id, ic, title, sub, end, { cls = '', off = false, expands = false } = {}) =>
-  `<button class="line ${cls}" data-row="${id}" ${off ? 'disabled' : ''} ${expands ? `aria-expanded="${P.open === id}"` : ''}>${icon(ic)}<span><b>${title}</b><small>${sub}</small></span>${end ? icon(end).replace('<svg', '<svg class="end"') : ''}</button>`;
+  `<button class="line ${cls}" data-row="${id}" ${off ? 'disabled' : ''} ${expands ? `aria-expanded="${P.open === id}"` : ''}>${icon(ic)}<span><b>${title}</b><small>${sub}</small></span>${end ? icon(end === 'left' && lang === 'en' ? 'right' : end).replace('<svg', '<svg class="end"') : ''}</button>`;
 const key = (n) => (P.config.hotkeys[n] ? `<kbd>${esc(P.config.hotkeys[n])}</kbd> - ` : '');
 const seg = (name, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button data-set="${name}" data-val="${v}" class="${String(P.config[name]) === String(v) ? 'on' : ''}" aria-pressed="${String(P.config[name]) === String(v)}">${t}</button>`).join('')}</div>`;
 const pick = (id, ic, title, sub, value) => `<div class="line ${value ? 'live' : ''}">${icon(ic)}<span><b>${title}</b><small>${sub}</small></span>
-  <div class="pick" role="group" aria-label="${title}"><button class="btn icon" data-flip="${id}" aria-label="السابق">${icon('left')}</button><output>${value ? 'شغال' : 'مقفل'}</output><button class="btn icon" data-flip="${id}" aria-label="التالي">${icon('right')}</button></div></div>`;
+  <div class="pick" role="group" aria-label="${title}"><button class="btn icon" data-flip="${id}" aria-label="${tr('السابق')}">${icon('left')}</button><output>${value ? tr('شغال') : tr('مقفل')}</output><button class="btn icon" data-flip="${id}" aria-label="${tr('التالي')}">${icon('right')}</button></div></div>`;
 
 function render() {
   const { config: c, state: s } = P, e = s.engine, rec = e.recording, on = e.state === 'running';
-  const last = 'يحفظ آخر ' + length(c.replaySeconds);
-  const status = e.paused ? 'الالتقاط موقف مؤقتًا' : e.state === 'error' ? 'الالتقاط ما اشتغل، نحاول من جديد' : e.state === 'waiting' ? 'ينتظر تفتح لعبة' : e.state === 'starting' ? 'يجهّز…' : '';
+  const last = tr('يحفظ آخر ') + length(c.replaySeconds);
+  const status = e.paused ? tr('الالتقاط موقف مؤقتًا') : e.state === 'error' ? tr('الالتقاط ما اشتغل، نحاول من جديد') : e.state === 'waiting' ? tr('ينتظر تفتح لعبة') : e.state === 'starting' ? tr('يجهّز…') : '';
   const html = `
-    <header class="p-head"><img src="icon.png" alt=""><b>لقطة</b>
-      <button class="btn icon" data-go="settings" title="الإعدادات" aria-label="الإعدادات">${icon('gear')}</button>
-      <button class="btn icon" data-close title="إغلاق" aria-label="إغلاق">${icon('x')}</button></header>
+    <header class="p-head"><img src="icon.png" alt=""><b>${tr('لقطة')}</b>
+      <button class="btn icon" data-go="settings" title="${tr('الإعدادات')}" aria-label="${tr('الإعدادات')}">${icon('gear')}</button>
+      <button class="btn icon" data-close title="${tr('إغلاق')}" aria-label="${tr('إغلاق')}">${icon('x')}</button></header>
     <div class="p-body">
-      ${row('library', 'all', 'المكتبة', P.clips.length ? count(P.clips.length) : 'المقاطع تطلع هنا', 'left')}
+      ${row('library', 'all', tr('المكتبة'), P.clips.length ? count(P.clips.length) : tr('المقاطع تطلع هنا'), 'left')}
       ${strip()}
       <div class="p-sep"></div>
-      ${row('record', rec ? 'stop' : 'rec', rec ? `يسجّل الآن <span class="num" data-clock>${clock(e.recSeconds)}</span>` : 'التسجيل', key('record') + (rec ? 'أوقف واحفظ' : 'ابدأ'), rec ? '' : 'play', { cls: rec ? 'rec' : '', off: e.paused && !rec })}
-      ${row('replay', 'replay', 'الريبلاي الفوري', c.replayEnabled ? status || key('save') + last : 'مقفل', 'left', { cls: on && c.replayEnabled ? 'live' : '', expands: true })}
-      ${P.open === 'replay' ? `<div class="more"><button class="btn main" data-act="save" ${on && c.replayEnabled && !s.saving ? '' : 'disabled'}>${icon('replay')} ${s.saving ? 'يحفظ…' : 'احفظ الآن'}</button>
-        <div class="opt"><span>الريبلاي شغال</span><input type="checkbox" class="switch" role="switch" data-check="replayEnabled" aria-label="الريبلاي شغال" ${c.replayEnabled ? 'checked' : ''}></div>
-        <label>مدة الكليب ${seg('replaySeconds', [[15, '15ث'], [30, '30ث'], [60, '1د'], [120, '2د'], [300, '5د'], [600, '10د']])}</label></div>` : ''}
-      ${row('bookmark', 'mark', 'علامة على اللحظة', key('bookmark') + 'تلقاها على شريط الوقت', '', { off: !on })}
-      ${row('pause', e.paused ? 'play' : 'pause', e.paused ? 'كمّل الالتقاط' : 'إيقاف مؤقت', key('pause') + (e.paused ? 'يرجع يسجّل' : 'ما ينسجل شيء لين تكمّله'), '')}
-      ${row('quality', 'quality', 'الجودة', quality(), 'left', { expands: true })}
-      ${P.open === 'quality' ? `<div class="more"><label>الدقة ${seg('resolution', [['native', 'الشاشة'], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p']])}</label>
-        <label>الفريمات ${seg('fps', [[30, '30'], [60, '60'], [120, '120']])}</label>
-        <label>الجودة ${seg('quality', [['low', 'خفيفة'], ['medium', 'متوسطة'], ['high', 'عالية'], ['ultra', 'فائقة']])}</label></div>` : ''}
+      ${row('record', rec ? 'stop' : 'rec', rec ? `${tr('يسجّل الآن')} <span class="num" data-clock>${clock(e.recSeconds)}</span>` : tr('التسجيل'), key('record') + (rec ? tr('أوقف واحفظ') : tr('ابدأ')), rec ? '' : 'play', { cls: rec ? 'rec' : '', off: e.paused && !rec })}
+      ${row('replay', 'replay', tr('الريبلاي الفوري'), c.replayEnabled ? status || key('save') + last : tr('مقفل'), 'left', { cls: on && c.replayEnabled ? 'live' : '', expands: true })}
+      ${P.open === 'replay' ? `<div class="more"><button class="btn main" data-act="save" ${on && c.replayEnabled && !s.saving ? '' : 'disabled'}>${icon('replay')} ${s.saving ? tr('يحفظ…') : tr('احفظ الآن')}</button>
+        <div class="opt"><span>${tr('الريبلاي شغال')}</span><input type="checkbox" class="switch" role="switch" data-check="replayEnabled" aria-label="${tr('الريبلاي شغال')}" ${c.replayEnabled ? 'checked' : ''}></div>
+        <label>${tr('مدة الكليب')} ${seg('replaySeconds', [[15, tr('15ث')], [30, tr('30ث')], [60, tr('1د')], [120, tr('2د')], [300, tr('5د')], [600, tr('10د')]])}</label></div>` : ''}
+      ${row('bookmark', 'mark', tr('علامة على اللحظة'), key('bookmark') + tr('تلقاها على شريط الوقت'), '', { off: !on })}
+      ${row('pause', e.paused ? 'play' : 'pause', e.paused ? tr('كمّل الالتقاط') : tr('إيقاف مؤقت'), key('pause') + (e.paused ? tr('يرجع يسجّل') : tr('ما ينسجل شيء لين تكمّله')), '')}
+      ${row('quality', 'quality', tr('الجودة'), quality(), 'left', { expands: true })}
+      ${P.open === 'quality' ? `<div class="more"><label>${tr('الدقة')} ${seg('resolution', [['native', tr('الشاشة')], ['1440', '1440p'], ['1080', '1080p'], ['720', '720p']])}</label>
+        <label>${tr('الفريمات')} ${seg('fps', [[30, '30'], [60, '60'], [120, '120']])}</label>
+        <label>${tr('الجودة')} ${seg('quality', [['low', tr('خفيفة')], ['medium', tr('متوسطة')], ['high', tr('عالية')], ['ultra', tr('فائقة')]])}</label></div>` : ''}
       <div class="p-sep"></div>
-      ${pick('mic', 'mic', 'المايك', c.mic ? 'صوتك ينسجل' : 'صوتك ما ينسجل', c.mic)}
-      ${pick('systemAudio', c.systemAudio ? 'vol' : 'mute', 'صوت الجهاز', 'اللعبة والمكالمات', c.systemAudio)}
+      ${pick('mic', 'mic', tr('المايك'), c.mic ? tr('صوتك ينسجل') : tr('صوتك ما ينسجل'), c.mic)}
+      ${pick('systemAudio', c.systemAudio ? 'vol' : 'mute', tr('صوت الجهاز'), tr('اللعبة والمكالمات'), c.systemAudio)}
     </div>
-    <footer class="p-foot"><div class="p-sep"></div><div class="line">${icon('stats')}<span><b>استهلاك البرنامج</b><small data-usage></small></span></div></footer>`;
+    <footer class="p-foot"><div class="p-sep"></div><div class="line">${icon('stats')}<span><b>${tr('استهلاك البرنامج')}</b><small data-usage></small></span></div></footer>`;
   if (html !== render.last) {
     const el = $('#panel'), f = document.activeElement, sel = f?.dataset?.row ? `[data-row="${f.dataset.row}"]` : f?.dataset?.set ? `[data-set="${f.dataset.set}"][data-val="${f.dataset.val}"]` : f?.dataset?.flip ? `[data-flip="${f.dataset.flip}"][aria-label="${f.getAttribute('aria-label')}"]` : null;
     const top = $('.p-body')?.scrollTop || 0;
@@ -47,21 +47,21 @@ function render() {
     render.last = html;
   }
   const u = s.usage;
-  $('[data-usage]').innerHTML = `المعالج <span class="nums">${u.appCpu.toFixed(1)}%</span> · الذاكرة <span class="nums">${Math.round(u.appRam / 1048576)} MB</span>${u.appGpu >= 0 ? ` · الكرت <span class="nums">${Math.round(u.appGpu)}%</span>` : ''}`;
+  $('[data-usage]').innerHTML = `${tr('المعالج')} <span class="nums">${u.appCpu.toFixed(1)}%</span> ${tr('· الذاكرة')} <span class="nums">${Math.round(u.appRam / 1048576)} MB</span>${u.appGpu >= 0 ? ` ${tr('· الكرت')} <span class="nums">${Math.round(u.appGpu)}%</span>` : ''}`;
 }
 
 function quality() {
   const c = P.config, e = P.state.engine;
-  const res = c.resolution === 'native' ? (e.height ? e.height + 'p' : 'دقة الشاشة') : c.resolution + 'p';
-  return `<span class="num">${res} · ${c.fps} fps</span> · ${{ low: 'خفيفة', medium: 'متوسطة', high: 'عالية', ultra: 'فائقة', custom: 'مخصصة' }[c.quality]}`;
+  const res = c.resolution === 'native' ? (e.height ? e.height + 'p' : tr('دقة الشاشة')) : c.resolution + 'p';
+  return `<span class="num">${res} · ${c.fps} fps</span> · ${{ low: tr('خفيفة'), medium: tr('متوسطة'), high: tr('عالية'), ultra: tr('فائقة'), custom: tr('مخصصة') }[c.quality]}`;
 }
 
 function strip() {
   const pages = Math.max(1, Math.ceil(P.clips.length / PER));
   P.page = Math.min(P.page, pages - 1);
   const list = P.clips.slice(P.page * PER, P.page * PER + PER);
-  return `<div class="strip"><button class="btn" data-page="-1" aria-label="الأحدث" ${P.page ? '' : 'disabled'}>${icon('left')}</button><div class="shots">${list.length ? list.map((c) => `<button class="shot" data-clip="${c.id}" title="${esc(c.title)}" aria-label="${esc(gameName(c.game))} ${clock(c.info.duration)}"><img src="/thumb/${c.id}?v=${c.modTime}" alt=""><span class="num">${clock(c.info.duration + 0.3)}</span></button>`).join('') : '<p>أول كليب تحفظه يطلع هنا</p>'}</div>
-    <button class="btn" data-page="1" aria-label="الأقدم" ${P.page < pages - 1 ? '' : 'disabled'}>${icon('right')}</button></div>`;
+  return `<div class="strip"><button class="btn" data-page="-1" aria-label="${tr('الأحدث')}" ${P.page ? '' : 'disabled'}>${icon('left')}</button><div class="shots">${list.length ? list.map((c) => `<button class="shot" data-clip="${c.id}" title="${esc(c.title)}" aria-label="${esc(gameName(c.game))} ${clock(c.info.duration)}"><img src="/thumb/${c.id}?v=${c.modTime}" alt=""><span class="num">${clock(c.info.duration + 0.3)}</span></button>`).join('') : `<p>${tr('أول كليب تحفظه يطلع هنا')}</p>`}</div>
+    <button class="btn" data-page="1" aria-label="${tr('الأقدم')}" ${P.page < pages - 1 ? '' : 'disabled'}>${icon('right')}</button></div>`;
 }
 
 const loadClips = async () => { const l = await attempt(() => api('GET', 'clips')); if (l) { P.clips = l; render(); } };
@@ -102,15 +102,15 @@ document.addEventListener('visibilitychange', () => {
   P.open = ''; P.page = 0; render.last = '';
   enter();
   loadClips();
-  api('GET', 'boot').then((b) => { P.config = b.config; render(); }).catch(() => {}); // يمكن تغيّرت من النافذة الكبيرة
+  api('GET', 'boot').then((b) => { P.config = b.config; setLang(b.config.language); render(); }).catch(() => {}); // يمكن تغيّرت من النافذة الكبيرة
 });
 
 function enter() { const p = $('#panel'); p.classList.remove('in'); void p.offsetWidth; p.classList.add('in'); }
 
 (async () => {
   let b;
-  try { b = await api('GET', 'boot'); } catch { document.body.innerHTML = '<div class="empty"><b>ما قدرت أتصل بالبرنامج</b></div>'; return; }
-  P.config = b.config; P.state = b.state; P.notice = b.state.notice?.seq || 0;
+  try { b = await api('GET', 'boot'); } catch { document.body.innerHTML = `<div class="empty"><b>${tr('ما قدرت أتصل بالبرنامج')}</b></div>`; return; }
+  P.config = b.config; setLang(b.config.language); P.state = b.state; P.notice = b.state.notice?.seq || 0;
   render(); enter();
   $('[data-row="library"]')?.focus();
   loadClips();

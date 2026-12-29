@@ -1,6 +1,8 @@
 package win
 
 import (
+	"laqta/internal/lang"
+
 	"errors"
 	"strconv"
 	"strings"
@@ -59,7 +61,7 @@ func ParseHotkey(s string) (mods, vk uint32, err error) {
 			vk = namedKeys[p]
 		}
 		if vk == 0 {
-			return 0, 0, errors.New("زر غير مدعوم: " + part)
+			return 0, 0, errors.New(lang.T("زر غير مدعوم: ") + part)
 		}
 	}
 	if vk == 0 {

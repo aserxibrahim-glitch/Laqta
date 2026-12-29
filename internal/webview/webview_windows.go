@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"laqta/internal/com"
+	"laqta/internal/lang"
 	"laqta/internal/win"
 )
 
@@ -335,7 +336,7 @@ func register(class string) (name *uint16, inst uintptr) {
 
 func (w *window) makePanel() {
 	name, inst := register(PanelClass)
-	title, _ := syscall.UTF16PtrFromString("لقطة")
+	title, _ := syscall.UTF16PtrFromString(lang.T("لقطة"))
 	// TOPMOST | TOOLWINDOW: فوق اللعبة وبدون زر في شريط المهام. POPUP | CLIPCHILDREN.
 	w.hwnd, _, _ = user32.NewProc("CreateWindowExW").Call(0x8|0x80, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)),
 		0x80000000|0x02000000, 0, 0, 10, 10, 0, 0, inst, 0)
@@ -346,7 +347,7 @@ func (w *window) makePanel() {
 
 func (w *window) makeWindow() {
 	name, inst := register(Class)
-	title, _ := syscall.UTF16PtrFromString("لقطة")
+	title, _ := syscall.UTF16PtrFromString(lang.T("لقطة"))
 
 	sw, _, _ := user32.NewProc("GetSystemMetrics").Call(0)
 	sh, _, _ := user32.NewProc("GetSystemMetrics").Call(1)

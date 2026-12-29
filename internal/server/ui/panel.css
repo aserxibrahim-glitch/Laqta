@@ -23,6 +23,7 @@ button.line:hover { background: var(--raised); }
 button.line:focus-visible, .line :focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 3px; }
 .line .end { width: 20px; height: 20px; color: var(--text); transition: transform .15s; }
 .line[aria-expanded=true] .end { transform: rotate(-90deg); }
+[dir=ltr] .line[aria-expanded=true] .end { transform: rotate(90deg); }
 .line.rec > svg:first-child, .line.rec .end { color: var(--red); }
 .line.live > svg:first-child { color: var(--blue); }
 .line:disabled { opacity: .45; cursor: default; }
@@ -35,7 +36,7 @@ button.line:focus-visible, .line :focus-visible { outline: 2px solid #fff; outli
 .strip .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .strip .shot span { position: absolute; top: 4px; left: 5px; font-size: 11.5px; font-weight: 600; background: rgba(4,5,7,.72); border-radius: 4px; padding: 0 4px; }
 .strip .shot:hover, .strip .shot:focus-visible { outline: 2px solid var(--blue); outline-offset: 0; }
-.strip p { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; text-align: center; padding: 14px 0; direction: rtl; }
+.strip p { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; text-align: center; padding: 14px 0; }
 
 .more { padding: 5px 16px 13px 16px; margin-inline-start: 36px; display: grid; gap: 11px; }
 .more .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
@@ -46,7 +47,7 @@ button.line:focus-visible, .line :focus-visible { outline: 2px solid #fff; outli
 .pick { display: flex; align-items: center; gap: 2px; direction: ltr; }
 .pick .btn { background: none; width: 30px; padding: 0; }
 .pick .btn:hover { background: var(--hover); }
-.pick output { width: 74px; text-align: center; font-size: 13px; font-weight: 600; direction: rtl; }
+.pick output { width: 74px; text-align: center; font-size: 13px; font-weight: 600; }
 .p-foot { padding-bottom: 12px; }
 .p-foot .nums { direction: ltr; unicode-bidi: isolate; }
 .panel-page #toasts { bottom: 90px; width: 92%; }

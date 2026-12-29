@@ -3,10 +3,26 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** العربي هو الأصل، والإنجليزي من en.js */
+let lang = 'ar';
+const tr = (s) => (lang === 'en' ? EN[s] ?? s : s);
+const locale = () => (lang === 'en' ? 'en-US' : 'ar-u-ca-gregory-nu-latn');
+/** يرجع true لو تغيّرت اللغة، فتنرسم الصفحة من جديد */
+function setLang(l) {
+  const was = lang;
+  lang = l === 'en' ? 'en' : 'ar';
+  Object.assign(document.documentElement, { lang, dir: lang === 'en' ? 'ltr' : 'rtl' });
+  document.title = tr('لقطة');
+  $$('[data-tr]').forEach((e) => { e.textContent = tr(e.dataset.tr); });
+  $$('[data-tr-title]').forEach((e) => { e.title = tr(e.dataset.trTitle); });
+  $$('[data-tr-label]').forEach((e) => { e.setAttribute('aria-label', tr(e.dataset.trLabel)); });
+  return was !== lang;
+}
+
 async function api(method, path, body) {
   const r = await fetch('/api/' + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'صار خطأ، جرّب مرة ثانية');
+  if (!r.ok) throw new Error(j.error || tr('صار خطأ، جرّب مرة ثانية'));
   return j;
 }
 const act = (name, body) => api('POST', 'action/' + name, body);
@@ -21,26 +37,26 @@ const clock = (s) => {
 const clockMs = (s) => clock(s) + '.' + Math.floor((Math.max(0, s) % 1) * 10);
 const bytes = (b) => (b >= 1e9 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1e8 ? Math.round(b / 1048576) + ' MB' : (b / 1048576).toFixed(1) + ' MB');
 const length = (s) => {
-  if (s < 60) return s + ' ثانية';
+  if (s < 60) return s + tr(' ثانية');
   const m = s / 60;
-  if (m === 1) return 'دقيقة';
-  if (m === 2) return 'دقيقتين';
-  return Number.isInteger(m) ? m + (m <= 10 ? ' دقائق' : ' دقيقة') : clock(s) + ' دقيقة';
+  if (m === 1) return tr('دقيقة');
+  if (m === 2) return tr('دقيقتين');
+  return Number.isInteger(m) ? m + (m <= 10 ? tr(' دقائق') : tr(' دقيقة')) : clock(s) + tr(' دقيقة');
 };
-const count = (n) => (n === 0 ? 'ما فيه مقاطع' : n === 1 ? 'مقطع واحد' : n === 2 ? 'مقطعين' : n <= 10 ? n + ' مقاطع' : n + ' مقطع');
-const gameName = (g) => (g === 'Desktop' ? 'سطح المكتب' : g || 'بدون تصنيف');
-const KINDS = { replay: 'ريبلاي', recording: 'تسجيل', trim: 'مقصوص', export: 'مضغوط' };
+const count = (n) => (n === 0 ? tr('ما فيه مقاطع') : n === 1 ? tr('مقطع واحد') : n === 2 ? tr('مقطعين') : n <= 10 ? n + tr(' مقاطع') : n + tr(' مقطع'));
+const gameName = (g) => (g === 'Desktop' ? tr('سطح المكتب') : g || tr('بدون تصنيف'));
+const KINDS = { replay: 'ريبلاي', recording: 'تسجيل', trim: 'مقصوص', export: 'مضغوط' }; // تُترجم عند العرض
 const dayName = (d) => {
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(new Date()) - day(d)) / 864e5);
-  if (diff === 0) return 'اليوم';
-  if (diff === 1) return 'أمس';
+  if (diff === 0) return tr('اليوم');
+  if (diff === 1) return tr('أمس');
   const o = { day: 'numeric', month: 'long' };
   if (diff < 7) o.weekday = 'long';
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
-  return d.toLocaleDateString('ar-u-ca-gregory-nu-latn', o);
+  return d.toLocaleDateString(locale(), o);
 };
-const timeName = (d) => d.toLocaleTimeString('ar-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+const timeName = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 
 function toast(text, { bad = false, sub = '', action, run } = {}) {
   const el = document.createElement('div');
@@ -61,7 +77,7 @@ function confirmBox({ title, text, yes, danger = true }) {
   return new Promise((done) => {
     const m = $('#modal'), before = document.activeElement;
     m.innerHTML = `<div class="box" role="alertdialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${esc(title)}</h2><p>${esc(text)}</p>
-      <div class="row"><button class="btn main ${danger ? 'danger' : ''}" data-y>${esc(yes)}</button><button class="btn" data-n>إلغاء</button></div></div>`;
+      <div class="row"><button class="btn main ${danger ? 'danger' : ''}" data-y>${esc(yes)}</button><button class="btn" data-n>${tr('إلغاء')}</button></div></div>`;
     m.hidden = false;
     const close = (v) => { m.hidden = true; m.innerHTML = ''; document.removeEventListener('keydown', key, true); before?.focus?.(); done(v); };
     const key = (e) => {

@@ -13,16 +13,16 @@ const Lib = {
     return by ? [...list].sort(by) : list;
   },
 
-  title() { const f = S.view.filter; return f === 'all' ? 'كل المقاطع' : f === 'fav' ? 'المفضلة' : gameName(f.slice(2)); },
+  title() { const f = S.view.filter; return f === 'all' ? tr('كل المقاطع') : f === 'fav' ? tr('المفضلة') : gameName(f.slice(2)); },
 
   render() {
     const v = $('#view');
     v.innerHTML = `<div class="tools"><h1></h1>
-      <input class="field search" type="search" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم" value="${esc(this.q)}">
-      <select class="field" data-kind aria-label="النوع"><option value="">كل الأنواع</option><option value="replay">ريبلاي</option><option value="recording">تسجيل</option><option value="trim">مقصوص</option><option value="export">مضغوط</option><option value="rated">عليه تقييم</option></select>
-      <select class="field" data-sort aria-label="الترتيب"><option value="new">الأحدث</option><option value="old">الأقدم</option><option value="rating">الأعلى تقييمًا</option><option value="big">الأكبر حجمًا</option><option value="long">الأطول</option></select>
-      <button class="btn icon" data-folder title="افتح مجلد المقاطع" aria-label="افتح مجلد المقاطع">${icon('folder')}</button></div>
-      <div class="tools" data-selbar hidden><b data-seln></b><button class="btn" data-selall>حدد الكل</button><button class="btn danger" data-seldel>${icon('trash')} حذف المحدد</button><button class="btn" data-selno>إلغاء التحديد</button></div>
+      <input class="field search" type="search" placeholder="${tr('ابحث بالاسم')}" aria-label="${tr('ابحث بالاسم')}" value="${esc(this.q)}">
+      <select class="field" data-kind aria-label="${tr('النوع')}"><option value="">${tr('كل الأنواع')}</option><option value="replay">${tr('ريبلاي')}</option><option value="recording">${tr('تسجيل')}</option><option value="trim">${tr('مقصوص')}</option><option value="export">${tr('مضغوط')}</option><option value="rated">${tr('عليه تقييم')}</option></select>
+      <select class="field" data-sort aria-label="${tr('الترتيب')}"><option value="new">${tr('الأحدث')}</option><option value="old">${tr('الأقدم')}</option><option value="rating">${tr('الأعلى تقييمًا')}</option><option value="big">${tr('الأكبر حجمًا')}</option><option value="long">${tr('الأطول')}</option></select>
+      <button class="btn icon" data-folder title="${tr('افتح مجلد المقاطع')}" aria-label="${tr('افتح مجلد المقاطع')}">${icon('folder')}</button></div>
+      <div class="tools" data-selbar hidden><b data-seln></b><button class="btn" data-selall>${tr('حدد الكل')}</button><button class="btn danger" data-seldel>${icon('trash')} ${tr('حذف المحدد')}</button><button class="btn" data-selno>${tr('إلغاء التحديد')}</button></div>
       <div data-list></div>`;
     $('.search', v).oninput = (e) => { this.q = e.target.value; this.list(); };
     const k = $('[data-kind]', v), s = $('[data-sort]', v);
@@ -69,20 +69,20 @@ const Lib = {
     const meta = [timeName(d), auto || S.view.filter.startsWith('g:') ? '' : esc(gameName(c.game)), `<span class="num" dir="ltr">${bytes(c.size)}</span>`].filter(Boolean).join(' · ');
     return `<article class="card" data-id="${c.id}">
       <div class="shot"><img loading="lazy" src="/thumb/${c.id}?v=${c.modTime}" alt="">
-        <button class="check" data-check aria-label="تحديد">${icon('check')}</button>
-        <button class="fav ${c.fav ? 'on' : ''}" data-fav aria-label="المفضلة" aria-pressed="${!!c.fav}">${icon('star')}</button>
-        ${c.kind && c.kind !== 'replay' ? `<span class="badge kind">${KINDS[c.kind] || ''}</span>` : ''}
-        <span class="badge">${c.broken ? 'تالف' : i.duration ? clock(i.duration + 0.3) : '…'}</span></div>
+        <button class="check" data-check aria-label="${tr('تحديد')}">${icon('check')}</button>
+        <button class="fav ${c.fav ? 'on' : ''}" data-fav aria-label="${tr('المفضلة')}" aria-pressed="${!!c.fav}">${icon('star')}</button>
+        ${c.kind && c.kind !== 'replay' ? `<span class="badge kind">${tr(KINDS[c.kind] || '')}</span>` : ''}
+        <span class="badge">${c.broken ? tr('تالف') : i.duration ? clock(i.duration + 0.3) : '…'}</span></div>
       <button class="t" title="${esc(c.title)}">${esc(name)}</button>
       <span class="m">${meta}${c.rating ? `<span class="stars">${'★'.repeat(c.rating)}</span>` : ''}</span></article>`;
   },
 
   empty() {
     const f = S.view.filter;
-    if (this.q || this.kind) return `<div class="empty">${icon('all')}<b>ما فيه نتائج</b><span>جرّب كلمة ثانية أو غيّر الفلتر.</span></div>`;
-    if (f === 'fav') return `<div class="empty">${icon('star')}<b>المفضلة فاضية</b><span>اضغط النجمة على أي مقطع يعجبك ويطلع هنا.</span></div>`;
+    if (this.q || this.kind) return `<div class="empty">${icon('all')}<b>${tr('ما فيه نتائج')}</b><span>${tr('جرّب كلمة ثانية أو غيّر الفلتر.')}</span></div>`;
+    if (f === 'fav') return `<div class="empty">${icon('star')}<b>${tr('المفضلة فاضية')}</b><span>${tr('اضغط النجمة على أي مقطع يعجبك ويطلع هنا.')}</span></div>`;
     const k = S.config.hotkeys.save;
-    return `<div class="empty">${icon('replay')}<b>ما عندك مقاطع للحين</b><span>العب عادي، ولما تصير لقطة حلوة اضغط ${k ? `<kbd dir="ltr">${esc(k)}</kbd>` : 'زر الحفظ فوق'} وتنحفظ آخر ${length(S.config.replaySeconds)}.</span></div>`;
+    return `<div class="empty">${icon('replay')}<b>${tr('ما عندك مقاطع للحين')}</b><span>${tr('العب عادي، ولما تصير لقطة حلوة اضغط')} ${k ? `<kbd dir="ltr">${esc(k)}</kbd>` : tr('زر الحفظ فوق')} ${tr('وتنحفظ آخر')} ${length(S.config.replaySeconds)}.</span></div>`;
   },
 
   paint() {
@@ -91,7 +91,7 @@ const Lib = {
     const n = this.sel.size, bar = $('[data-selbar]');
     if (!bar) return;
     bar.hidden = !n;
-    $('[data-seln]').textContent = 'محدد: ' + count(n);
+    $('[data-seln]').textContent = tr('محدد: ') + count(n);
     $('[data-list]').classList.toggle('selecting', n > 0);
     $$('.card').forEach((el) => el.classList.toggle('sel', this.sel.has(el.dataset.id)));
   },
@@ -134,12 +134,12 @@ const Lib = {
 
   async removeSelected() {
     const ids = [...this.sel];
-    if (!await confirmBox({ title: `تحذف ${count(ids.length)}؟`, text: 'تنتقل لسلة المحذوفات، وتقدر ترجعها منها.', yes: 'احذف' })) return;
+    if (!await confirmBox({ title: `${tr('تحذف')} ${count(ids.length)}${tr('؟')}`, text: tr('تنتقل لسلة المحذوفات، وتقدر ترجعها منها.'), yes: tr('احذف') })) return;
     $$('.card video').forEach((v) => v.remove());
     let bad = 0;
     for (const id of ids) try { await api('DELETE', 'clips/' + id); } catch { bad++; }
     this.sel.clear();
     await loadClips();
-    toast(bad ? `${count(bad)} ما انحذفت` : 'انتقلت لسلة المحذوفات', { bad: bad > 0 });
+    toast(bad ? `${count(bad)} ${tr('ما انحذفت')}` : tr('انتقلت لسلة المحذوفات'), { bad: bad > 0 });
   },
 };

@@ -1,14 +1,14 @@
 # لقطة (Laqta)
 
-ريبلاي فوري وتسجيل شاشة خفيف لويندوز 10 و 11، مع مكتبة مقاطع مرتبة حسب اللعبة. الواجهة بالعربي.
+ريبلاي فوري وتسجيل شاشة خفيف لويندوز 10 و 11، مع مكتبة مقاطع مرتبة حسب اللعبة. الواجهة بالعربي والإنجليزي.
 
-*Lightweight instant replay and screen recorder for Windows, with an Arabic interface.*
+[Read this in English](README.en.md)
 
 **[تحميل آخر إصدار](../../releases/latest)**
 
-<img src="docs/panel.png" width="300" alt="الشريط الجانبي">
+<img src="docs/img/panel-ar.webp" width="300" alt="الشريط الجانبي">
 
-<img src="docs/clip.png" width="640" alt="صفحة المقطع والقص">
+<img src="docs/img/clip-ar.webp" width="640" alt="صفحة المقطع والقص">
 
 ## المميزات
 
@@ -17,6 +17,7 @@
 - قص فوري بدون خسارة جودة، وضغط لـ 10 و 25 و 50 ميجا.
 - شريط جانبي يطلع فوق اللعبة وما يظهر في الكليب.
 - يدعم NVIDIA و Intel و AMD. (مجرّب فعليًا على Intel و NVIDIA فقط)
+- عربي وإنجليزي، وتغيّر اللغة من الإعدادات.
 
 ## التشغيل
 
@@ -65,6 +66,9 @@ FFmpeg يلتقط الشاشة ويرمّزها داخل كرت الشاشة م�
 | `internal/win` | الاختصارات، الأيقونة، الإشعار، الشاشات |
 | `internal/webview` | الشريط الجانبي ونافذة المكتبة |
 | `internal/server` | الواجهة (`ui/`) وواجهتها البرمجية المحلية |
+| `internal/lang` | الترجمة (العربي هو المفتاح) |
 | `internal/app` | ربط كل ما سبق |
+
+صفحة البرنامج في `docs/`، وتشتغل على GitHub Pages.
 
 البناء: ثبّت Go 1.27 أو أحدث ثم شغّل `build\build.bat`. ما فيه أي مكتبات خارجية.

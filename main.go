@@ -15,6 +15,8 @@ import (
 	"sync"
 
 	"laqta/internal/app"
+	"laqta/internal/config"
+	"laqta/internal/lang"
 	"laqta/internal/server"
 	"laqta/internal/webview"
 	"laqta/internal/win"
@@ -22,15 +24,16 @@ import (
 
 func main() {
 	data := win.DataDir()
+	lang.Set(config.Language(filepath.Join(data, "config.json")))
 	if len(os.Args) == 3 && os.Args[1] == "--ui" {
 		if err := webview.Open(os.Args[2], data); err != nil {
-			win.Alert("لقطة", "ما قدرت أفتح الواجهة: "+err.Error())
+			win.Alert(lang.T("لقطة"), lang.T("ما قدرت أفتح الواجهة: ")+lang.T(err.Error()))
 		}
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--panel" {
 		if err := webview.OpenPanel(os.Args[2], data, os.Args[3] == "debug"); err != nil {
-			win.Alert("لقطة", "ما قدرت أفتح الشريط الجانبي: "+err.Error())
+			win.Alert(lang.T("لقطة"), lang.T("ما قدرت أفتح الشريط الجانبي: ")+lang.T(err.Error()))
 		}
 		return
 	}
@@ -44,7 +47,7 @@ func main() {
 	a := app.New(data)
 	srv, err := server.Start(a)
 	if err != nil {
-		win.Alert("لقطة", "ما قدر البرنامج يشتغل: "+err.Error())
+		win.Alert(lang.T("لقطة"), lang.T("ما قدر البرنامج يشتغل: ")+lang.T(err.Error()))
 		return
 	}
 	a.Windows = &windows{app: a, main: srv.URL(), panel: srv.PanelURL()}
@@ -81,6 +84,11 @@ func (w *windows) TogglePanel() {
 
 func (w *windows) ClosePanel(focus uintptr) {
 	win.SendWindow(webview.PanelClass, win.MsgPanelClose, focus)
+}
+
+func (w *windows) Retitle() {
+	win.SetTitle(webview.Class, lang.T("لقطة"))
+	win.SetTitle(webview.PanelClass, lang.T("لقطة"))
 }
 
 func (w *windows) ShowMain() {

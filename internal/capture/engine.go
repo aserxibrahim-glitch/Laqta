@@ -15,6 +15,7 @@ import (
 
 	"laqta/internal/config"
 	"laqta/internal/ffmpeg"
+	"laqta/internal/lang"
 	"laqta/internal/win"
 )
 
@@ -455,7 +456,7 @@ func (e *Engine) choose(t ffmpeg.Tools, c config.Config, m win.Monitor) (Pipelin
 		log.Printf("pipeline rejected: %v", err)
 		errs = append(errs, err.Error())
 	}
-	return Pipeline{}, fmt.Errorf("ولا طريقة التقاط اشتغلت على جهازك: %s", strings.Join(errs[:min(1, len(errs))], ""))
+	return Pipeline{}, fmt.Errorf(lang.T("ولا طريقة التقاط اشتغلت على جهازك: %s"), strings.Join(errs[:min(1, len(errs))], ""))
 }
 
 func (e *Engine) sessionDied(s *session) {

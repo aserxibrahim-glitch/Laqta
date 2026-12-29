@@ -15,6 +15,7 @@ import (
 
 	"laqta/internal/config"
 	"laqta/internal/ffmpeg"
+	"laqta/internal/lang"
 	"laqta/internal/win"
 )
 
@@ -148,7 +149,7 @@ func (l *Library) Trim(id string, start, end float64, precise, replace bool) (st
 		return "", err
 	}
 	return l.run(KindTrim, c.Title, func(ctx context.Context, progress func(float64)) (Clip, string, error) {
-		out := Unique(filepath.Join(filepath.Dir(c.Path), c.Title+" - قص.mp4"))
+		out := Unique(filepath.Join(filepath.Dir(c.Path), c.Title+lang.T(" - قص")+".mp4"))
 		tmp := out + ".part"
 		defer os.Remove(tmp)
 		args := []string{"-ss", sec(start), "-i", c.Path, "-t", sec(end - start), "-map", "0:v:0", "-map", "0:a?"}
@@ -215,7 +216,7 @@ func (l *Library) Export(id string, start, end float64, sizeMB int) (string, err
 	limit := int64(sizeMB) * 1000 * 1000 // نحسبها بالأصغر حتى نضمن القبول
 	dur := end - start
 	if float64(limit)*8/dur < 250_000 {
-		return "", fmt.Errorf("المقطع طويل على %d ميجا، قصّه أو اختر حجم أكبر", sizeMB)
+		return "", fmt.Errorf(lang.T("المقطع طويل على %d ميجا، قصّه أو اختر حجم أكبر"), sizeMB)
 	}
 	return l.run(KindExport, c.Title, func(ctx context.Context, progress func(float64)) (Clip, string, error) {
 		out := Unique(filepath.Join(filepath.Dir(c.Path), fmt.Sprintf("%s - %dMB.mp4", c.Title, sizeMB)))

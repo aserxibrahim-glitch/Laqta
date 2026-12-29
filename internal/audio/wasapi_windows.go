@@ -9,6 +9,7 @@ import (
 	"unsafe"
 
 	"laqta/internal/com"
+	"laqta/internal/lang"
 )
 
 var (
@@ -210,7 +211,7 @@ func microphones() (list []Device) {
 		}
 		com.Release(&dev)
 		if d.Name == "" {
-			d.Name = "مايك " + string(rune('1'+i))
+			d.Name = lang.T("مايك ") + string(rune('1'+i))
 		}
 		list = append(list, d)
 	}

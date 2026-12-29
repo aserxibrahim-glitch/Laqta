@@ -20,6 +20,7 @@ import (
 	"laqta/internal/app"
 	"laqta/internal/audio"
 	"laqta/internal/config"
+	"laqta/internal/lang"
 	"laqta/internal/library"
 	"laqta/internal/win"
 )
@@ -114,7 +115,7 @@ func (s *Server) routes() http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			if err != nil {
 				w.WriteHeader(http.StatusBadRequest)
-				v = map[string]string{"error": err.Error()}
+				v = map[string]string{"error": lang.T(err.Error())}
 			} else if v == nil {
 				v = map[string]bool{"ok": true}
 			}
@@ -253,7 +254,7 @@ func (s *Server) action(r *http.Request) (any, error) {
 	case "shortcut":
 		return nil, win.CreateShortcuts()
 	case "pick-folder":
-		p, err := win.PickFolder("اختر مجلد حفظ المقاطع")
+		p, err := win.PickFolder(lang.T("اختر مجلد حفظ المقاطع"))
 		if err != nil || p == "" {
 			return map[string]string{"path": ""}, err
 		}

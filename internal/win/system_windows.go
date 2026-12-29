@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"laqta/internal/com"
+	"laqta/internal/lang"
 )
 
 var (
@@ -491,7 +492,11 @@ func TextScale() float64 {
 
 // Alert رسالة خطأ بسيطة.
 func Alert(title, text string) {
-	user32.NewProc("MessageBoxW").Call(0, uintptr(w16(text)), uintptr(w16(title)), 0x40|0x80000|0x100000)
+	flags := uintptr(0x40)
+	if lang.RTL() {
+		flags |= 0x80000 | 0x100000 // RIGHT | RTLREADING
+	}
+	user32.NewProc("MessageBoxW").Call(0, uintptr(w16(text)), uintptr(w16(title)), flags)
 }
 
 // OpenShared يفتح الملف للقراءة ويسمح بحذفه أو تغيير اسمه وهو مفتوح (مهم أثناء عرض الكليب).
@@ -548,7 +553,7 @@ func CreateShortcuts() error {
 		defer com.Release(&link)
 		com.Call(link, 20, uintptr(w16(self)))
 		com.Call(link, 9, uintptr(w16(filepath.Dir(self))))
-		com.Call(link, 7, uintptr(w16("لقطة: ريبلاي وتسجيل شاشة")))
+		com.Call(link, 7, uintptr(w16(lang.T("لقطة: ريبلاي وتسجيل شاشة"))))
 		file := com.Query(link, &iidPersistFile)
 		if file == 0 {
 			ch <- errors.New("IPersistFile")

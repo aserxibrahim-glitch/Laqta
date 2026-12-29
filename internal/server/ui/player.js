@@ -8,40 +8,40 @@ const Player = {
     Object.assign(this, { c, a: 0, b: c.info.duration || 0, wave: null, raf: 0 });
     const i = c.info, v = $('#view');
     v.innerHTML = `<div class="clip-head">
-        <button class="btn icon" data-back title="رجوع" aria-label="رجوع">${icon('back')}</button>
-        <input data-title value="${esc(c.title)}" aria-label="اسم المقطع" spellcheck="false" maxlength="60">
-        <button class="btn icon" data-fav title="المفضلة" aria-label="المفضلة">${icon('star')}</button>
-        <button class="btn danger" data-del>${icon('trash')} حذف</button></div>
+        <button class="btn icon" data-back title="${tr('رجوع')}" aria-label="${tr('رجوع')}">${icon(lang === 'en' ? 'left' : 'back')}</button>
+        <input data-title value="${esc(c.title)}" aria-label="${tr('اسم المقطع')}" spellcheck="false" maxlength="60">
+        <button class="btn icon" data-fav title="${tr('المفضلة')}" aria-label="${tr('المفضلة')}">${icon('star')}</button>
+        <button class="btn danger" data-del>${icon('trash')} ${tr('حذف')}</button></div>
       <div class="clip"><div>
         <div class="stage"><video src="/media/${c.id}" preload="auto"></video></div>
         <div class="controls">
-          <button class="btn icon" data-play title="تشغيل (مسافة)" aria-label="تشغيل">${icon('play')}</button>
+          <button class="btn icon" data-play title="${tr('تشغيل (مسافة)')}" aria-label="${tr('تشغيل')}">${icon('play')}</button>
           <span class="time num"><b data-now>0:00.0</b> <span>/ ${clockMs(i.duration)}</span></span>
-          <select class="field" data-speed aria-label="السرعة"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
-          <button class="btn icon" data-mute aria-label="كتم الصوت">${icon('vol')}</button>
-          <input type="range" min="0" max="1" step="0.02" data-vol aria-label="مستوى الصوت">
-          <button class="btn icon" data-full title="ملء الشاشة (F)" aria-label="ملء الشاشة">${icon('full')}</button></div>
+          <select class="field" data-speed aria-label="${tr('السرعة')}"><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option></select>
+          <button class="btn icon" data-mute aria-label="${tr('كتم الصوت')}">${icon('vol')}</button>
+          <input type="range" min="0" max="1" step="0.02" data-vol aria-label="${tr('مستوى الصوت')}">
+          <button class="btn icon" data-full title="${tr('ملء الشاشة (F)')}" aria-label="${tr('ملء الشاشة')}">${icon('full')}</button></div>
         <div class="tl-wrap"><div class="timeline" data-tl>
           <canvas></canvas><div class="cut" data-ca></div><div class="cut" data-cb></div><div class="keep" data-keep></div>
-          <div class="grip a" data-ga tabindex="0" role="slider" aria-label="بداية القص"></div>
-          <div class="grip b" data-gb tabindex="0" role="slider" aria-label="نهاية القص"></div>
+          <div class="grip a" data-ga tabindex="0" role="slider" aria-label="${tr('بداية القص')}"></div>
+          <div class="grip b" data-gb tabindex="0" role="slider" aria-label="${tr('نهاية القص')}"></div>
           <div data-marks></div><div class="head" data-head></div></div></div>
         <div class="hint" data-hint></div>
       </div>
       <aside>
-        <div class="panel"><h3>قص المقطع</h3><p data-range></p>
-          <label class="tick"><input type="checkbox" data-precise><span>قص دقيق بالفريم<small>أبطأ شوي لأنه يعيد الترميز. بدونه القص فوري وبنفس الجودة.</small></span></label>
-          <button class="btn main" data-cutnew>${icon('cut')} احفظ كمقطع جديد</button>
-          <button class="btn line" data-cutrep>قص واستبدل الأصل</button></div>
-        <div class="panel"><h3>مشاركة بحجم محدد</h3><p>يضغط الجزء المختار ويحطه بالحافظة، بعدها Ctrl+V في ديسكورد.</p>
+        <div class="panel"><h3>${tr('قص المقطع')}</h3><p data-range></p>
+          <label class="tick"><input type="checkbox" data-precise><span>${tr('قص دقيق بالفريم')}<small>${tr('أبطأ شوي لأنه يعيد الترميز. بدونه القص فوري وبنفس الجودة.')}</small></span></label>
+          <button class="btn main" data-cutnew>${icon('cut')} ${tr('احفظ كمقطع جديد')}</button>
+          <button class="btn line" data-cutrep>${tr('قص واستبدل الأصل')}</button></div>
+        <div class="panel"><h3>${tr('مشاركة بحجم محدد')}</h3><p>${tr('يضغط الجزء المختار ويحطه بالحافظة، بعدها Ctrl+V في ديسكورد.')}</p>
           <div class="row"><button class="btn" data-mb="10"><span dir="ltr">10 MB</span></button><button class="btn" data-mb="25"><span dir="ltr">25 MB</span></button><button class="btn" data-mb="50"><span dir="ltr">50 MB</span></button></div>
-          <div class="row"><button class="btn" data-copy>${icon('copy')} انسخ الملف</button><button class="btn" data-reveal>${icon('folder')} مكانه</button></div></div>
-        <div class="panel"><h3>التقييم</h3><div class="rate" data-rate role="group" aria-label="التقييم"></div>
-          <dl class="facts"><dt>اللعبة</dt><dd><button class="chip" data-move title="انقل لمجلد ثاني">${esc(gameName(c.game))}</button></dd>
-            <dt>التاريخ</dt><dd>${esc(dayName(new Date(c.created)))}، ${timeName(new Date(c.created))}</dd>
-            <dt>الجودة</dt><dd dir="ltr">${i.width}×${i.height} · ${Math.round(i.fps)} fps</dd>
-            <dt>الترميز</dt><dd dir="ltr">${esc({ h264: 'H.264', hevc: 'HEVC', av1: 'AV1' }[i.codec] || i.codec)}</dd>
-            <dt>الحجم</dt><dd dir="ltr">${bytes(c.size)}</dd></dl></div>
+          <div class="row"><button class="btn" data-copy>${icon('copy')} ${tr('انسخ الملف')}</button><button class="btn" data-reveal>${icon('folder')} ${tr('مكانه')}</button></div></div>
+        <div class="panel"><h3>${tr('التقييم')}</h3><div class="rate" data-rate role="group" aria-label="${tr('التقييم')}"></div>
+          <dl class="facts"><dt>${tr('اللعبة')}</dt><dd><button class="chip" data-move title="${tr('انقل لمجلد ثاني')}">${esc(gameName(c.game))}</button></dd>
+            <dt>${tr('التاريخ')}</dt><dd>${esc(dayName(new Date(c.created)))}${tr('،')} ${timeName(new Date(c.created))}</dd>
+            <dt>${tr('الجودة')}</dt><dd dir="ltr">${i.width}×${i.height} · ${Math.round(i.fps)} fps</dd>
+            <dt>${tr('الترميز')}</dt><dd dir="ltr">${esc({ h264: 'H.264', hevc: 'HEVC', av1: 'AV1' }[i.codec] || i.codec)}</dd>
+            <dt>${tr('الحجم')}</dt><dd dir="ltr">${bytes(c.size)}</dd></dl></div>
       </aside></div>`;
     this.bind();
     this.paint();
@@ -68,7 +68,7 @@ const Player = {
     v.onclick = () => this.toggle();
     v.ondblclick = () => this.full();
     v.onplay = v.onpause = () => { $('[data-play]').innerHTML = icon(v.paused ? 'play' : 'pause'); };
-    v.onerror = () => { if (this.c) toast('ما قدرت أشغّل المقطع هنا، جرّب تفتحه من مكانه', { bad: true }); };
+    v.onerror = () => { if (this.c) toast(tr('ما قدرت أشغّل المقطع هنا، جرّب تفتحه من مكانه'), { bad: true }); };
     v.onloadedmetadata = () => { if (!this.c) return; if (Math.abs(v.duration - this.c.info.duration) < 1 && this.b === this.c.info.duration) { this.b = v.duration; } this.dur = v.duration; this.paint(); };
     let vol = 0.8;
     try { vol = +(localStorage.getItem('vol') ?? 0.8); } catch { /* غير متاح */ }
@@ -83,7 +83,7 @@ const Player = {
     on('[data-del]', () => this.remove());
     on('[data-cutnew]', () => this.trim(false));
     on('[data-cutrep]', () => this.trim(true));
-    on('[data-copy]', () => attempt(async () => { await api('POST', `clips/${this.c.id}/copy`); toast('انتسخ الملف، الصقه وين تبي'); }));
+    on('[data-copy]', () => attempt(async () => { await api('POST', `clips/${this.c.id}/copy`); toast(tr('انتسخ الملف، الصقه وين تبي')); }));
     on('[data-reveal]', () => attempt(() => api('POST', `clips/${this.c.id}/reveal`)));
     on('[data-move]', () => this.move());
     $$('[data-mb]').forEach((b) => { b.onclick = () => this.export(+b.dataset.mb); });
@@ -142,11 +142,11 @@ const Player = {
     $('[data-ga]').style.left = A + '%'; $('[data-gb]').style.left = B + '%';
     for (const k of ['a', 'b']) { const g = $(`[data-g${k}]`); g.setAttribute('aria-valuemin', 0); g.setAttribute('aria-valuemax', d.toFixed(1)); g.setAttribute('aria-valuenow', this[k].toFixed(1)); }
     const t = this.trimmed();
-    $('[data-range]').innerHTML = t ? `من <span class="num">${clockMs(this.a)}</span> إلى <span class="num">${clockMs(this.b)}</span>، المدة <span class="num">${clockMs(this.b - this.a)}</span>` : 'اسحب الطرفين الأزرق على شريط الوقت، أو اضغط I للبداية و O للنهاية.';
+    $('[data-range]').innerHTML = t ? `${tr('من')} <span class="num">${clockMs(this.a)}</span> ${tr('إلى')} <span class="num">${clockMs(this.b)}</span>${tr('، المدة')} <span class="num">${clockMs(this.b - this.a)}</span>` : tr('اسحب الطرفين الأزرق على شريط الوقت، أو اضغط I للبداية و O للنهاية.');
     $('[data-cutnew]').disabled = $('[data-cutrep]').disabled = !t;
     $('[data-fav]').style.color = this.c.fav ? 'var(--blue)' : '';
     $('[data-fav] svg').style.fill = this.c.fav ? 'currentColor' : 'none';
-    $('[data-marks]').innerHTML = (this.c.markers || []).map((m) => `<button class="mark" style="left:${(m / d) * 100}%" data-m="${m}" title="علامة ${clock(m)}" aria-label="علامة ${clock(m)}">${icon('flag')}</button>`).join('');
+    $('[data-marks]').innerHTML = (this.c.markers || []).map((m) => `<button class="mark" style="left:${(m / d) * 100}%" data-m="${m}" title="${tr('علامة')} ${clock(m)}" aria-label="${tr('علامة')} ${clock(m)}">${icon('flag')}</button>`).join('');
     $$('.mark').forEach((b) => { b.onclick = () => this.seek(Math.max(+b.dataset.m - 1, 0)); });
     this.hint();
     this.draw();
@@ -155,8 +155,8 @@ const Player = {
   hint() {
     const h = this.wave?.highlights || [], el = $('[data-hint]');
     let html = '';
-    if (h.length) html += '<span>لحظات حماسية من الصوت:</span>' + h.map((x, n) => `<button class="chip" data-h="${n}">${icon('bolt')}<span class="num">${clock(x.at)}</span></button>`).join('');
-    if (this.trimmed()) html += '<button class="chip" data-reset>رجّع المقطع كامل</button>';
+    if (h.length) html += `<span>${tr('لحظات حماسية من الصوت:')}</span>` + h.map((x, n) => `<button class="chip" data-h="${n}">${icon('bolt')}<span class="num">${clock(x.at)}</span></button>`).join('');
+    if (this.trimmed()) html += `<button class="chip" data-reset>${tr('رجّع المقطع كامل')}</button>`;
     el.innerHTML = html;
     $$('[data-h]', el).forEach((b) => { b.onclick = () => { const x = h[+b.dataset.h]; this.setRange(x.start, x.end); }; });
     const r = $('[data-reset]', el);
@@ -187,7 +187,7 @@ const Player = {
 
   rate() {
     const el = $('[data-rate]');
-    el.innerHTML = [1, 2, 3, 4, 5].map((n) => `<button data-r="${n}" class="${n <= (this.c.rating || 0) ? 'on' : ''}" aria-label="${n} من 5">${icon('star')}</button>`).join('');
+    el.innerHTML = [1, 2, 3, 4, 5].map((n) => `<button data-r="${n}" class="${n <= (this.c.rating || 0) ? 'on' : ''}" aria-label="${n} ${tr('من 5')}">${icon('star')}</button>`).join('');
     $$('button', el).forEach((b) => { b.onclick = () => this.edit({ rating: +b.dataset.r === this.c.rating ? 0 : +b.dataset.r }); });
   },
 
@@ -195,7 +195,7 @@ const Player = {
     return attempt(async () => {
       const old = this.c, n = await api('PATCH', 'clips/' + old.id, patch);
       Object.assign(S.clips.find((x) => x.id === old.id) || {}, n);
-      if (n.id !== old.id) { S.view.id = n.id; await loadClips(); go('clip', n.id); toast(patch.game ? 'انتقل المقطع' : 'تغيّر الاسم'); return; }
+      if (n.id !== old.id) { S.view.id = n.id; await loadClips(); go('clip', n.id); toast(patch.game ? tr('انتقل المقطع') : tr('تغيّر الاسم')); return; }
       this.c = S.clips.find((x) => x.id === n.id);
       this.rate(); this.paint(); renderNav();
     });
@@ -212,16 +212,16 @@ const Player = {
 
   async remove() {
     const c = this.c;
-    if (!await confirmBox({ title: 'تحذف المقطع؟', text: `${c.title} ينتقل لسلة المحذوفات، وتقدر ترجعه منها.`, yes: 'احذف' })) return;
+    if (!await confirmBox({ title: tr('تحذف المقطع؟'), text: `${c.title} ${tr('ينتقل لسلة المحذوفات، وتقدر ترجعه منها.')}`, yes: tr('احذف') })) return;
     this.close();
-    await attempt(async () => { await api('DELETE', 'clips/' + c.id); toast('انتقل لسلة المحذوفات'); });
+    await attempt(async () => { await api('DELETE', 'clips/' + c.id); toast(tr('انتقل لسلة المحذوفات')); });
     await loadClips();
     go('lib');
   },
 
   async trim(replace) {
     const { c, a, b } = this;
-    if (replace && !await confirmBox({ title: 'تستبدل الأصل؟', text: `يبقى الجزء المختار فقط (${clockMs(b - a)})، والأصل ينتقل لسلة المحذوفات.`, yes: 'استبدل' })) return;
+    if (replace && !await confirmBox({ title: tr('تستبدل الأصل؟'), text: `${tr('يبقى الجزء المختار فقط (')}${clockMs(b - a)}${tr(')، والأصل ينتقل لسلة المحذوفات.')}`, yes: tr('استبدل') })) return;
     const precise = $('[data-precise]').checked;
     if (replace) this.close();
     const r = await attempt(() => api('POST', `clips/${c.id}/trim`, { Start: a, End: b, Precise: precise, Replace: replace }));

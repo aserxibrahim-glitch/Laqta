@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"laqta/internal/lang"
 	"laqta/internal/win"
 )
 
@@ -27,6 +28,7 @@ type GameRule struct {
 }
 
 type Config struct {
+	Language string `json:"language"` // ar | en
 	ClipsDir string `json:"clipsDir"`
 
 	ReplayEnabled bool   `json:"replayEnabled"`
@@ -62,6 +64,7 @@ type Config struct {
 
 func Default() Config {
 	return Config{
+		Language:      systemLanguage(),
 		ClipsDir:      defaultClipsDir(),
 		ReplayEnabled: true,
 		ReplaySeconds: 30,
@@ -96,6 +99,23 @@ func DefaultHotkeys() map[string]string {
 	}
 }
 
+func systemLanguage() string {
+	if win.UIArabic() {
+		return lang.Arabic
+	}
+	return lang.English
+}
+
+// Language لغة الواجهة فقط، بدون ما نفتح المخزن (لنوافذ الواجهة المنفصلة).
+func Language(path string) string {
+	c := struct{ Language string }{systemLanguage()}
+	if b, err := os.ReadFile(path); err == nil {
+		c.Language = lang.Arabic
+		json.Unmarshal(b, &c)
+	}
+	return c.Language
+}
+
 func defaultClipsDir() string {
 	if v := win.VideosDir(); v != "" {
 		return filepath.Join(v, "Laqta")
@@ -123,6 +143,7 @@ func (c *Config) Normalize() {
 	if c.ClipsDir == "" || !filepath.IsAbs(c.ClipsDir) {
 		c.ClipsDir = d.ClipsDir
 	}
+	oneOf(&c.Language, d.Language, lang.Arabic, lang.English)
 	clamp(&c.ReplaySeconds, 5, 1200, 30)
 	oneOf(&c.ReplayMode, "always", "always", "games")
 	oneOf(&c.Resolution, "native", "native", "1440", "1080", "720")
@@ -177,6 +198,7 @@ func Open(path string) *Store {
 	s := &Store{path: path, cfg: Default()}
 	if b, err := os.ReadFile(path); err == nil {
 		c := Default()
+		c.Language = lang.Arabic // إعدادات من قبل إضافة الإنجليزي
 		if json.Unmarshal(b, &c) == nil {
 			s.cfg = c
 		} else {
