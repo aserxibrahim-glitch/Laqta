@@ -106,3 +106,4 @@ func SendWindow(string, uint32, uintptr) bool { return false }
 func Locked() bool                            { return false }
 func SetTitle(string, string)                 {}
 func UIArabic() bool                          { return os.Getenv("LAQTA_EN") == "" }
+func Trim(int, int64) bool                    { return false }

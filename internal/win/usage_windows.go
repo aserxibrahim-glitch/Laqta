@@ -55,6 +55,21 @@ func processUsage(pid uint32) (cpu, ram int64) {
 	return
 }
 
+// Trim يرجّع لويندوز الذاكرة اللي البرنامج حجزها وما عاد يلمسها، لو زاد استخدامه عن الحد.
+// اللي يحتاجه فعلًا يرجع لحاله فورًا، فما يتأثر التسجيل.
+func Trim(pid int, above int64) bool {
+	if _, ram := processUsage(uint32(pid)); ram <= above {
+		return false
+	}
+	h, err := syscall.OpenProcess(0x0400|0x0100, false, uint32(pid)) // QUERY_INFORMATION | SET_QUOTA
+	if err != nil {
+		return false
+	}
+	defer syscall.CloseHandle(h)
+	r, _, _ := psapi.NewProc("EmptyWorkingSet").Call(uintptr(h))
+	return r != 0
+}
+
 func (m *Meter) Sample(pids ...int) Usage {
 	m.mu.Lock()
 	defer m.mu.Unlock()

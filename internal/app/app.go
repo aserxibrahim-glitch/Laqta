@@ -145,6 +145,7 @@ func (a *App) Start() {
 	a.Engine.Start()
 	go func() { a.applyHotkeys(a.Cfg.Get().Hotkeys) }()
 	go a.trayLoop()
+	go a.memoryLoop()
 	go a.checkStorage()
 }
 
