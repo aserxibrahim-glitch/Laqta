@@ -35,7 +35,7 @@ type session struct {
 	sig     string
 	pipe    Pipeline
 	started time.Time
-	mixer   *audio.Mixer // nil لو كل الصوت مقفل
+	mixer   *audio.Mixer
 
 	cmd    *exec.Cmd
 	stdin  io.WriteCloser
@@ -67,20 +67,18 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 
 	args := append([]string{"-hide_banner", "-loglevel", "warning", "-nostats"}, videoInput(p, now)...)
 
-	var ln net.Listener
-	if c.SystemAudio || c.Mic {
-		var err error
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-			cancel()
-			return nil, err
-		}
-		// الصورة تتأخر حوالي فريم ونصف (وقت الالتقاط + تثبيت الفريمات)، فنأخر الصوت معها.
-		offset := 0.030 + 1.5/float64(c.FPS) + float64(c.AudioOffsetMs)/1000
-		args = append(args, "-itsoffset", fmt.Sprintf("%.3f", offset),
-			"-f", "s16le", "-ar", fmt.Sprint(audio.Rate), "-ac", fmt.Sprint(audio.Channels),
-			"-probesize", "32", "-analyzeduration", "0", "-thread_queue_size", "1024",
-			"-i", "tcp://"+ln.Addr().String(), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k")
+	// مسار الصوت موجود دايمًا حتى لو كل شيء مكتوم، فتقدر تكتم وتفتح أي مصدر وسط المقطع وهو ملف واحد.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		cancel()
+		return nil, err
 	}
+	// الصورة تتأخر حوالي فريم ونصف (وقت الالتقاط + تثبيت الفريمات)، فنأخر الصوت معها.
+	offset := 0.030 + 1.5/float64(c.FPS) + float64(c.AudioOffsetMs)/1000
+	args = append(args, "-itsoffset", fmt.Sprintf("%.3f", offset),
+		"-f", "s16le", "-ar", fmt.Sprint(audio.Rate), "-ac", fmt.Sprint(audio.Channels),
+		"-probesize", "32", "-analyzeduration", "0", "-thread_queue_size", "1024",
+		"-i", "tcp://"+ln.Addr().String(), "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "192k")
 	args = append(args, p.Enc...)
 	args = append(args, segmentOutput(c.FPS)...)
 
@@ -95,30 +93,26 @@ func startSession(bin, bufDir, sig string, p Pipeline, c config.Config) (*sessio
 	}
 	if err != nil {
 		cancel()
-		if ln != nil {
-			ln.Close()
-		}
+		ln.Close()
 		return nil, err
 	}
 	win.Adopt(s.cmd)
 
-	if ln != nil {
-		s.mixer = audio.NewMixer(now)
-		s.mixer.Set(levels(c))
-		go s.mixer.Run(ctx)
-		go func() {
-			<-ctx.Done()
-			ln.Close()
-		}()
-		go func() {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			defer conn.Close()
-			s.mixer.Pump(ctx, conn)
-		}()
-	}
+	s.mixer = audio.NewMixer(now)
+	s.mixer.Set(levels(c))
+	go s.mixer.Run(ctx)
+	go func() {
+		<-ctx.Done()
+		ln.Close()
+	}()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		s.mixer.Pump(ctx, conn)
+	}()
 	go func() {
 		s.err = s.cmd.Wait()
 		cancel()

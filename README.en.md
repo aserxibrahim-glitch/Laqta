@@ -17,6 +17,9 @@ Lightweight instant replay and screen recorder for Windows 10 and 11, with a cli
 - Instant lossless trimming, and compression to 10, 25 or 50 MB.
 - A side panel that opens over the game and never appears in the clip.
 - A storage limit for clips, with a warning when 10% is left, before old clips are removed.
+- Separate recording levels for the game, Discord and your mic. Mute the mic instantly with `Alt+F11` without interrupting the recording.
+- Auto clips for kill streaks and deaths in League of Legends and Counter-Strike 2, and for deaths in Path of Exile.
+- Filter the library by game, date, length and type.
 - Supports NVIDIA, Intel and AMD. (Tested on Intel and NVIDIA only.)
 
 ## Getting started

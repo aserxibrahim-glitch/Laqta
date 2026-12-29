@@ -142,7 +142,7 @@ func (e *Engine) Status() Status {
 		b += e.segs[i].Dur
 	}
 	st.Buffered = min(b, limit).Seconds()
-	if e.sess != nil && e.sess.mixer != nil {
+	if e.sess != nil {
 		st.Voice = e.sess.mixer.Voice()
 	}
 	return st
@@ -387,9 +387,7 @@ func (e *Engine) step() {
 		sess = nil
 	}
 	if sess != nil {
-		if sess.mixer != nil {
-			sess.mixer.Set(levels(c))
-		}
+		sess.mixer.Set(levels(c))
 		e.mu.Lock()
 		if sess.next > 0 && e.status.State != StateRunning {
 			e.status.State, e.status.Error, e.fails = StateRunning, "", 0
@@ -580,7 +578,7 @@ func (e *Engine) monitor(c config.Config) (win.Monitor, bool) {
 // signature كل شيء تغييره يحتاج إعادة تشغيل الالتقاط.
 func signature(c config.Config, m win.Monitor, gpus []win.GPU) string {
 	return fmt.Sprint(gpus, c.Encoder, c.GPUSaver, m.Adapter, m.Output, m.Handle, m.W, m.H, c.Resolution, c.FPS, c.Quality, c.BitrateMbps, c.Codec, c.Cursor,
-		c.SystemAudio || c.Mic, c.AudioOffsetMs) // المستويات والكتم تتغير والتسجيل شغال
+		c.AudioOffsetMs) // المستويات والكتم تتغير والتسجيل شغال
 }
 
 type savedPipe struct {
