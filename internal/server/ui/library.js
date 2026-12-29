@@ -45,7 +45,7 @@ const Lib = {
     if (!box) return;
     const list = this.filtered();
     const total = list.reduce((a, c) => a + c.size, 0);
-    $('.tools h1').innerHTML = `${esc(this.title())}<small>${count(list.length)}${list.length ? ' · <span class="num">' + bytes(total) + '</span>' : ''}</small>`;
+    $('.tools h1').innerHTML = `${esc(this.title())} <small>${count(list.length)}${list.length ? ' · <span class="num">' + bytes(total) + '</span>' : ''}</small>`;
     if (!list.length) { box.innerHTML = this.empty(); return this.paint(); }
     let html = '', day = null, open = false;
     const dated = this.sort === 'new' || this.sort === 'old';
