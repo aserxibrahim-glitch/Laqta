@@ -324,7 +324,11 @@ func (s *Shell) Toast(kind int, title, body string) {
 		x, y := mi.Monitor.R-w-gap, mi.Monitor.T+gap
 		procSetWindowPos.Call(s.toast, ^uintptr(0), uintptr(x), uintptr(y), uintptr(w), uintptr(h), 0x10|0x40) // NOACTIVATE | SHOWWINDOW
 		user32.NewProc("InvalidateRect").Call(s.toast, 0, 1)
-		user32.NewProc("SetTimer").Call(s.toast, 1, 2600, 0)
+		ms := uintptr(2600)
+		if kind == 2 { // التنبيهات والأخطاء تبقى أطول
+			ms = 5000
+		}
+		user32.NewProc("SetTimer").Call(s.toast, 1, ms, 0)
 	})
 }
 

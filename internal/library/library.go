@@ -336,6 +336,14 @@ func retry(fn func() error) (err error) {
 	return err
 }
 
+// Total حجم كل المقاطع بالبايت.
+func (l *Library) Total() (total int64) {
+	for _, c := range l.List() {
+		total += c.Size
+	}
+	return total
+}
+
 // Enforce يحذف الأقدم لو تجاوزت المكتبة الحد. المفضلة والمقيّمة ما تنلمس.
 func (l *Library) Enforce(limit int64) int {
 	if limit <= 0 {

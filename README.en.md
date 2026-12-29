@@ -16,6 +16,7 @@ Lightweight instant replay and screen recorder for Windows 10 and 11, with a cli
 - Every game gets its own folder, and so does the desktop.
 - Instant lossless trimming, and compression to 10, 25 or 50 MB.
 - A side panel that opens over the game and never appears in the clip.
+- A storage limit for clips, with a warning when 10% is left, before old clips are removed.
 - Supports NVIDIA, Intel and AMD. (Tested on Intel and NVIDIA only.)
 
 ## Getting started

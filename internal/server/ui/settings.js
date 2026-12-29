@@ -65,7 +65,7 @@ const Settings = {
 
       <h2>${tr('الحفظ')}</h2>
       <div class="set"><div><b>${tr('مجلد المقاطع')}</b><small class="path">${esc(c.clipsDir)}</small></div><button class="btn" data-pick>${icon('folder')} ${tr('غيّره')}</button></div>
-      ${set(tr('حد المساحة'), c.storageLimitGB ? tr('لما يمتلي ينحذف الأقدم نهائيًا. المفضلة واللي عليها تقييم ما تنحذف أبدًا.') : `${tr('بدون حد. المتبقي في القرص')} <span class="num" dir="ltr">${bytes(Math.max(st.diskFree, 0))}</span>`, `<select class="field" data-sel="storageLimitGB" data-num>${[0, 20, 50, 100, 200, 500].concat([0, 20, 50, 100, 200, 500].includes(c.storageLimitGB) ? [] : [c.storageLimitGB]).map((g) => `<option value="${g}" ${g === c.storageLimitGB ? 'selected' : ''}>${g ? g + ' GB' : tr('بدون حد')}</option>`).join('')}</select>`)}
+      ${set(tr('حد المساحة'), c.storageLimitGB ? `${tr('المستخدم')} <span class="num" dir="ltr">${bytes(S.clips.reduce((a, x) => a + x.size, 0))}</span>. ${tr('ننبّهك لما يبقى 10%، ولما يمتلي ينحذف الأقدم نهائيًا. المفضلة واللي عليها تقييم ما تنحذف أبدًا.')}` : `${tr('بدون حد. المتبقي في القرص')} <span class="num" dir="ltr">${bytes(Math.max(st.diskFree, 0))}</span>`, `<select class="field" data-sel="storageLimitGB" data-num>${[0, 20, 50, 100, 200, 500].concat([0, 20, 50, 100, 200, 500].includes(c.storageLimitGB) ? [] : [c.storageLimitGB]).map((g) => `<option value="${g}" ${g === c.storageLimitGB ? 'selected' : ''}>${g ? g + ' GB' : tr('بدون حد')}</option>`).join('')}</select>`)}
 
       <h2>${tr('الألعاب')}</h2>
       <p class="set" style="min-height:0"><span><small>${tr('البرنامج يعرف الألعاب لحاله. لو غلط بشيء عدّله هنا. تطلع هنا البرامج اللي فتحتها وهو شغال.')}</small></span></p>

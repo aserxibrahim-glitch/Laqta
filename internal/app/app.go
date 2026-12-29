@@ -94,6 +94,7 @@ type App struct {
 	subs      map[chan struct{}]bool
 	closing   bool
 	suspended bool
+	storageMu sync.Mutex
 	ctx       context.Context
 	stop      context.CancelFunc
 	ding      []byte
@@ -144,6 +145,7 @@ func (a *App) Start() {
 	a.Engine.Start()
 	go func() { a.applyHotkeys(a.Cfg.Get().Hotkeys) }()
 	go a.trayLoop()
+	go a.checkStorage()
 }
 
 // ---------- الأوامر ----------
@@ -439,7 +441,7 @@ func (a *App) UpdateConfig(raw []byte) (config.Config, error) {
 		lang.Set(now.Language)
 		a.Windows.Retitle()
 	}
-	if old.ClipsDir != now.ClipsDir {
+	if old.ClipsDir != now.ClipsDir || old.StorageLimitGB != now.StorageLimitGB {
 		a.libChanged()
 	}
 	a.Engine.Poke()
@@ -549,6 +551,7 @@ func (a *App) libChanged() {
 	a.libRev++
 	a.mu.Unlock()
 	a.changed()
+	go a.checkStorage()
 }
 
 func (a *App) setSaving(d int) {
