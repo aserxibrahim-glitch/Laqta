@@ -149,7 +149,8 @@ func (l *Library) Trim(id string, start, end float64, precise, replace bool) (st
 		return "", err
 	}
 	return l.run(KindTrim, c.Title, func(ctx context.Context, progress func(float64)) (Clip, string, error) {
-		out := Unique(filepath.Join(filepath.Dir(c.Path), c.Title+lang.T(" - قص")+".mp4"))
+		out := reserve(filepath.Join(filepath.Dir(c.Path), c.Title+lang.T(" - قص")+".mp4"))
+		defer Free(out)
 		tmp := out + ".part"
 		defer os.Remove(tmp)
 		args := []string{"-ss", sec(start), "-i", c.Path, "-t", sec(end - start), "-map", "0:v:0", "-map", "0:a?"}
@@ -219,7 +220,8 @@ func (l *Library) Export(id string, start, end float64, sizeMB int) (string, err
 		return "", fmt.Errorf(lang.T("المقطع طويل على %d ميجا، قصّه أو اختر حجم أكبر"), sizeMB)
 	}
 	return l.run(KindExport, c.Title, func(ctx context.Context, progress func(float64)) (Clip, string, error) {
-		out := Unique(filepath.Join(filepath.Dir(c.Path), fmt.Sprintf("%s - %dMB.mp4", c.Title, sizeMB)))
+		out := reserve(filepath.Join(filepath.Dir(c.Path), fmt.Sprintf("%s - %dMB.mp4", c.Title, sizeMB)))
+		defer Free(out)
 		tmp := out + ".part"
 		defer os.Remove(tmp)
 		finish := func() (Clip, string, error) {

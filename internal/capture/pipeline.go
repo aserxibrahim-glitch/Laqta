@@ -75,7 +75,16 @@ func Pipelines(c config.Config, m win.Monitor, gpus []win.GPU) []Pipeline {
 		src := fmt.Sprintf("testsrc2=s=%dx%d:r=%d,realtime,settb=1/1000000,setpts=RTCTIME,drawbox=enable='lt(mod(t,2),0.1)':c=white:t=fill,setpts=PTS-STARTPTS,format=yuv420p", w, h, c.FPS)
 		p := encoder("x264", "h264", c, w, h)
 		p.Source, p.ID, p.Label = src, "fake", "x264 (test)"
-		return []Pipeline{p}
+		heavy := p
+		heavy.ID, heavy.Label = "fake-heavy", "x264 (heavy test)"
+		switch b, _ := os.ReadFile(filepath.Join(os.Getenv("LAQTA_DATA"), "screen.txt")); string(b) { // يقلد مشاكل الشاشة
+		case "denied":
+			p.Source = "Desktop duplication access denied"
+			heavy.Source = p.Source
+		case "broken":
+			p.Source = "nosuchsource"
+		}
+		return []Pipeline{p, heavy}
 	}
 
 	dda := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d", m.Output, c.FPS, cursor)

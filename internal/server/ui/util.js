@@ -43,6 +43,11 @@ const length = (s) => {
   if (m === 2) return tr('دقيقتين');
   return Number.isInteger(m) ? m + (m <= 10 ? tr(' دقائق') : tr(' دقيقة')) : clock(s) + tr(' دقيقة');
 };
+/** أقصر شكل للمدة، للأزرار الصغيرة */
+const brief = (s) => (s === 0 ? tr('علامة') : s % 60 ? s + tr('ث') : s / 60 + tr('د'));
+/** وصف الريبلاي: آخر دقيقة و 10ث بعدها */
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const replayName = (r) => (r.seconds ? tr('آخر ') + length(r.seconds) : tr('من آخر علامة')) + (r.after ? ` ${tr('و')} ${brief(r.after)} ${tr('بعدها')}` : '');
 const count = (n) => (n === 0 ? tr('ما فيه مقاطع') : n === 1 ? tr('مقطع واحد') : n === 2 ? tr('مقطعين') : n <= 10 ? n + tr(' مقاطع') : n + tr(' مقطع'));
 const gameName = (g) => (g === 'Desktop' ? tr('سطح المكتب') : g || tr('بدون تصنيف'));
 const KINDS = { replay: 'ريبلاي', recording: 'تسجيل', trim: 'مقصوص', export: 'مضغوط' }; // تُترجم عند العرض
@@ -110,7 +115,7 @@ function live(onState) {
 
 /** المساحة: من الحد اللي حطه المستخدم، أو من القرص لو بدون حد */
 function storage(clips, c, st) {
-  const used = clips.reduce((a, x) => a + x.size, 0), free = Math.max(st.diskFree || 0, 0), limit = c.storageLimitGB * 1073741824;
+  const used = clips.reduce((a, x) => a + (x.kind || !c.storageLimitGB ? x.size : 0), 0), free = Math.max(st.diskFree || 0, 0), limit = c.storageLimitGB * 1073741824;
   const total = limit || used + free, part = total ? Math.min(used / total, 1) : 0;
   return { part, low: limit ? part >= 0.9 : free < 10 * 1073741824, text: limit ? `<span class="num">${bytes(used)} / ${c.storageLimitGB} GB</span>` : `<span class="num">${bytes(used)}</span>`, free };
 }

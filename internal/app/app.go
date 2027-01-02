@@ -23,7 +23,7 @@ import (
 	"laqta/internal/win"
 )
 
-const Version = "1.4.0"
+const Version = "1.5.1"
 
 // Download حالة تحميل محرك الفيديو.
 type Download struct {
@@ -88,13 +88,16 @@ type App struct {
 	keyErrs    map[string]string
 	libRev     int
 	saving     int
-	lastSave   time.Time
+	lastSave   map[string]time.Time // لكل اختصار ريبلاي
+	recMu      sync.Mutex           // بدء وإيقاف التسجيل واحد واحد
+	lastRec    time.Time
 	bookmarks  []time.Time
 	notice     *Notice
 	nav        Nav
 	usage      win.Usage
 	subs       map[chan struct{}]bool
 	closing    bool
+	cut        chan struct{} // ينقفل مع البرنامج، فينحفظ أي ريبلاي ينتظر
 	suspended  bool
 	storageMu  sync.Mutex
 	ctx        context.Context
@@ -103,7 +106,7 @@ type App struct {
 }
 
 func New(data string) *App {
-	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, ding: makeDing(), buzz: makeBuzz()}
+	a := &App{Data: data, subs: map[chan struct{}]bool{}, keyErrs: map[string]string{}, lastSave: map[string]time.Time{}, cut: make(chan struct{}), ding: makeDing(), buzz: makeBuzz()}
 	a.ctx, a.stop = context.WithCancel(context.Background())
 	a.Cfg = config.Open(filepath.Join(data, "config.json"))
 	lang.Set(a.Cfg.Get().Language)
@@ -127,6 +130,11 @@ func New(data string) *App {
 	a.Shell = &win.Shell{OnKey: a.onKey, OnCmd: a.onCmd, Debug: a.debug, Menu: func() (bool, bool) {
 		s := a.Engine.Status()
 		return s.Recording, s.Paused
+	}, Saves: func() (out []string) {
+		for _, r := range a.Cfg.Get().Replays {
+			out = append(out, lang.T("احفظ ")+describe(r))
+		}
+		return
 	}}
 	a.Shell.Prepare()
 	return a
@@ -169,8 +177,6 @@ func (a *App) Start() {
 
 func (a *App) onKey(name string) {
 	switch name {
-	case config.KeySave:
-		a.SaveReplay(0)
 	case config.KeyRecord:
 		a.ToggleRecording()
 	case config.KeyPause:
@@ -181,6 +187,8 @@ func (a *App) onKey(name string) {
 		a.TogglePanel()
 	case config.KeyMic:
 		a.ToggleMic()
+	default:
+		a.SaveReplay(name, 0)
 	}
 }
 
@@ -209,8 +217,6 @@ func (a *App) onCmd(cmd int) {
 		a.TogglePanel()
 	case win.CmdLibrary:
 		a.OpenMain("lib")
-	case win.CmdSave:
-		a.SaveReplay(0)
 	case win.CmdRecord:
 		a.ToggleRecording()
 	case win.CmdPause:
@@ -221,37 +227,86 @@ func (a *App) onCmd(cmd int) {
 		win.OpenPath(dir)
 	case win.CmdQuit:
 		a.Quit()
+	default:
+		if list := a.Cfg.Get().Replays; cmd >= win.CmdSaveFirst && cmd-win.CmdSaveFirst < len(list) {
+			a.SaveReplay(list[cmd-win.CmdSaveFirst].ID, 0)
+		}
 	}
 }
 
-// SaveReplay يحفظ آخر مدة (0 = المدة من الإعدادات).
-func (a *App) SaveReplay(seconds int) (string, error) {
+// describe وصف الريبلاي في الإشعار وقائمة الأيقونة.
+func describe(r config.Replay) string {
+	t := lang.T("من آخر علامة")
+	if r.Seconds > 0 {
+		t = fmt.Sprintf(lang.T("آخر %s"), human(float64(r.Seconds)))
+	}
+	if r.After > 0 {
+		t += fmt.Sprintf(lang.T(" و %d بعدها"), r.After)
+	}
+	return t
+}
+
+// SaveReplay يحفظ بإعدادات اختصار ريبلاي معيّن (فاضي = الأول)، أو بمدة محددة لو seconds أكبر من صفر.
+func (a *App) SaveReplay(slot string, seconds int) (string, error) {
+	list := a.Cfg.Get().Replays
+	r := list[0]
+	for _, x := range list {
+		if x.ID == slot {
+			r = x
+		}
+	}
+	if seconds > 0 {
+		r = config.Replay{ID: r.ID, Seconds: seconds}
+	}
 	a.mu.Lock()
-	if time.Since(a.lastSave) < 700*time.Millisecond { // ضغطة مزدوجة بالغلط
+	if time.Since(a.lastSave[r.ID]) < 700*time.Millisecond+time.Duration(r.After)*time.Second { // ضغطة مزدوجة بالغلط، أو لسا ينتظر التكملة
 		a.mu.Unlock()
 		return "", errors.New("جاري الحفظ")
 	}
-	a.lastSave = time.Now()
+	a.lastSave[r.ID] = time.Now()
 	a.mu.Unlock()
-	return a.save(seconds, "انحفظ الكليب")
+	return a.save(r, "انحفظ الكليب")
 }
 
-func (a *App) save(seconds int, title string) (string, error) {
-	c := a.Cfg.Get()
-	if seconds <= 0 || seconds > c.ReplaySeconds {
-		seconds = c.ReplaySeconds
+// sinceMark المدة من آخر علامة مع 3 ثواني قبلها. لو ما فيه علامة داخل المحفوظ يرجع صفر.
+func (a *App) sinceMark(limit int) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var last time.Time
+	for _, b := range a.bookmarks {
+		if b.After(last) {
+			last = b
+		}
+	}
+	if n := int(time.Since(last).Seconds()) + 4; !last.IsZero() && n <= limit {
+		return n
+	}
+	return 0
+}
+
+func (a *App) save(r config.Replay, title string) (string, error) {
+	limit := a.Cfg.Get().ReplaySeconds
+	if r.Seconds == 0 {
+		r.Seconds = a.sinceMark(limit)
+	}
+	if r.Seconds <= 0 || r.Seconds > limit {
+		r.Seconds = limit
 	}
 	folder, at := a.Tracker.Folder(), time.Now()
 	a.setSaving(1)
 	defer a.setSaving(-1)
-	a.toast(kindProgress, "جاري حفظ الكليب", fmt.Sprintf(lang.T("آخر %s"), human(float64(seconds)))+" · "+Label(folder), "")
-	clip, err := a.Engine.Replay(time.Duration(seconds) * time.Second)
+	head := "جاري حفظ الكليب"
+	if r.After > 0 {
+		head = "كمّل لعبك، ينحفظ لحاله"
+	}
+	a.toast(kindProgress, head, describe(r)+" · "+Label(folder), "")
+	clip, err := a.Engine.Replay(time.Duration(r.Seconds)*time.Second, time.Duration(r.After)*time.Second, a.cut)
 	if err != nil {
 		a.failed("ما انحفظ الكليب", err)
 		return "", err
 	}
 	defer clip.Release()
-	return a.write(clip, folder, library.KindReplay, at, title)
+	return a.write(clip, folder, library.KindReplay, at, title, r.Copy)
 }
 
 // onMoment اللعبة قالت إن فيه لحظة مهمة: نحفظها لحالنا وعليها علامة.
@@ -276,7 +331,7 @@ func (a *App) onMoment(m events.Moment) {
 	log.Printf("moment: %+v", m)
 	// لو التتابع أطول من المدة المختارة نمدد المقطع حتى يبان من أوله.
 	need := int((time.Since(m.At) + m.Span).Seconds()) + 8
-	a.save(max(c.AutoClipSeconds, need), title)
+	a.save(config.Replay{Seconds: max(c.AutoClipSeconds, need)}, title)
 }
 
 // ToggleMic يكتم المايك أو يفتحه فورًا، بدون ما ينقطع الالتقاط.
@@ -293,7 +348,27 @@ func (a *App) ToggleMic() {
 	}
 }
 
-func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title string) (string, error) {
+func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title string, copyIt bool) (string, error) {
+	id, err := a.store(clip, folder, kind, at, title, copyIt)
+	if err != nil {
+		a.failed("ما انحفظ الكليب", err)
+	}
+	return id, err
+}
+
+var errNoRoom = errors.New("المساحة ما تكفي لحفظ المقطع")
+
+// room هل القرص يكفي المقطع، حتى ما نعبّيه ونفشل في النص.
+func (a *App) room(clip *capture.Clip) bool {
+	free := win.DiskFree(a.Cfg.Get().ClipsDir)
+	return free < 0 || free > clip.Bytes()+64<<20
+}
+
+// store يحفظ المقطع ويضيفه للمكتبة. الفشل يرجع بدون إشعار.
+func (a *App) store(clip *capture.Clip, folder, kind string, at time.Time, title string, copyIt bool) (string, error) {
+	if !a.room(clip) {
+		return "", errNoRoom
+	}
 	a.setSaving(1)
 	defer a.setSaving(-1)
 	var marks []float64
@@ -305,7 +380,20 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 	}
 	a.mu.Unlock()
 	began := time.Now()
-	parts, err := clip.Write(context.Background(), a.Tools(), func(int) string { return a.Lib.NewPath(folder, at) })
+	var names []string
+	parts, err := clip.Write(context.Background(), a.Tools(), func(int) string {
+		names = append(names, a.Lib.NewPath(folder, at))
+		return names[len(names)-1]
+	})
+	for _, n := range names {
+		library.Free(n)
+	}
+	if err != nil && kind == library.KindRecording { // بنعيده كامل، فما نخلي نص منه في المكتبة
+		for _, p := range parts {
+			os.Remove(p.Path)
+		}
+		parts = nil
+	}
 	id := ""
 	var dur float64
 	for i, p := range parts {
@@ -313,7 +401,10 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 		if i > 0 {
 			m = nil
 		}
-		if c, e := a.Lib.AddKnown(p.Path, kind, m, at, p.Info); e == nil {
+		if c, e := a.Lib.AddKnown(p.Path, kind, m, at, p.Info); c.ID != "" {
+			if e != nil { // الفيديو نفسه انحفظ
+				log.Printf("library index: %v", e)
+			}
 			dur += c.Info.Duration
 			if id == "" {
 				id = c.ID
@@ -324,13 +415,20 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 	}
 	if err != nil {
 		log.Printf("save failed: %v", err)
-		a.failed(map[string]string{library.KindReplay: "ما انحفظ الكليب"}[kind], err)
 		return id, err
 	}
 	log.Printf("saved %s of %s in %v (%v since the shortcut)", human(dur), kind, time.Since(began).Round(time.Millisecond), time.Since(at).Round(time.Millisecond))
 	a.libChanged() // يطلع في المكتبة أول شيء
 	go a.Lib.Thumb(a.ctx, id)
-	a.toast(0, title, fmt.Sprintf("%s · %s", Label(folder), human(dur)), id)
+	body := fmt.Sprintf("%s · %s", Label(folder), human(dur))
+	if copyIt && len(parts) > 0 {
+		if e := win.CopyFile(parts[0].Path); e == nil {
+			body += " · " + lang.T("بالحافظة، الصقه بـ Ctrl+V")
+		} else {
+			log.Printf("copy after save: %v", e)
+		}
+	}
+	a.toast(0, title, body, id)
 	if a.Cfg.Get().Sound {
 		win.PlaySound(a.ding)
 	}
@@ -343,9 +441,6 @@ func (a *App) write(clip *capture.Clip, folder, kind string, at time.Time, title
 
 // failed إشعار واضح وصوت مختلف، حتى تعرف إن المقطع ما انحفظ وأنت داخل اللعبة.
 func (a *App) failed(title string, err error) {
-	if title == "" {
-		title = "ما انحفظ التسجيل"
-	}
 	log.Printf("%s: %v", title, err)
 	a.toast(2, title, err.Error(), "")
 	if a.Cfg.Get().Sound {
@@ -372,15 +467,21 @@ func human(sec float64) string {
 	return fmt.Sprintf(lang.T("%d:%02d:%02d ساعة"), s/3600, s/60%60, s%60)
 }
 
-type recMark struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to"` // لحظة الإيقاف، لو وقف وما انحفظ
-}
-
 func (a *App) recFile() string { return filepath.Join(a.Data, "recording.json") }
 
 func (a *App) ToggleRecording() error {
-	if a.Engine.Status().Recording {
+	a.mu.Lock()
+	again := time.Since(a.lastRec) < 700*time.Millisecond // ضغطة مزدوجة بالغلط
+	a.lastRec = time.Now()
+	a.mu.Unlock()
+	if again || !a.recMu.TryLock() { // أو الإيقاف لسا شغال
+		return nil
+	}
+	recording := a.Engine.Status().Recording
+	if !recording {
+		defer a.recMu.Unlock()
+	} else {
+		a.recMu.Unlock()
 		_, err := a.stopRecording()
 		return err
 	}
@@ -401,47 +502,6 @@ func (a *App) ToggleRecording() error {
 }
 
 func ltr(s string) string { return "\u2066" + s + "\u2069" }
-
-func (a *App) stopRecording() (string, error) {
-	folder := a.Tracker.MostPlayed()
-	var m recMark
-	if b, e := os.ReadFile(a.recFile()); e == nil && json.Unmarshal(b, &m) == nil {
-		m.To = time.Now()
-		config.WriteJSON(a.recFile(), m)
-	}
-	clip, err := a.Engine.StopRecording()
-	if err != nil {
-		if !a.Engine.Status().Recording {
-			os.Remove(a.recFile())
-		}
-		a.failed("ما انحفظ التسجيل", err)
-		return "", err
-	}
-	defer clip.Release()
-	id, err := a.write(clip, folder, library.KindRecording, time.Now(), "انحفظ التسجيل")
-	if err == nil {
-		os.Remove(a.recFile())
-	}
-	return id, err
-}
-
-// recover يرجّع تسجيل انقطع لأن الجهاز انطفأ أو البرنامج انقفل فجأة.
-func (a *App) recover() {
-	b, err := os.ReadFile(a.recFile())
-	if err != nil {
-		return
-	}
-	defer os.Remove(a.recFile())
-	var m recMark
-	if json.Unmarshal(b, &m) != nil || !a.Tools().OK() {
-		return
-	}
-	clip := capture.Recover(a.Engine.BufDir, m.From, m.To)
-	if len(clip.Segments) < 2 {
-		return
-	}
-	a.write(clip, games.Desktop, library.KindRecording, time.Now(), "رجّعت لك تسجيل انقطع")
-}
 
 func (a *App) TogglePause() {
 	p := !a.Engine.Status().Paused
@@ -725,6 +785,7 @@ func (a *App) Quit() {
 		return
 	}
 	a.closing = true
+	close(a.cut)
 	a.mu.Unlock()
 	if a.Engine.Status().Recording {
 		a.stopRecording()

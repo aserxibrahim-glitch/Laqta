@@ -43,6 +43,7 @@ type Status struct {
 	Height     int     `json:"height"`
 	FPS        int     `json:"fps"`
 	Kbps       int     `json:"kbps"`
+	Lite       bool    `json:"lite"`  // 30 فريم لأن ما فيه لعبة
 	Voice      string  `json:"voice"` // حالة فصل صوت ديسكورد (audio.Voice*)
 }
 
@@ -64,13 +65,22 @@ type Engine struct {
 	pausedAt  time.Time
 	holds     map[int]time.Time
 	holdSeq   int
+	kept      map[string]bool // أجزاء تسجيل ما انحفظ للحين، ما تنحذف أبدًا
 	status    Status
 	fails     int
 	retryAt   time.Time
 	pipeKey   string
 	pipe      Pipeline
 	lockedAt  time.Time
-	bad       map[string]bool // طرق فشلت في هذا التشغيل
+	bad       map[string]time.Time // طرق فشلت، ونرجع نجربها بعد badFor
+	strikes   map[string]int       // مرات ورا بعض اشتغلت وما طلّعت صورة
+	blindFrom time.Time            // من متى والشاشة ما تنقرأ
+	gameAt    time.Time            // آخر وقت كان فيه لعبة
+	boostAt   time.Time            // التسجيل بيبدأ الآن، نحتاج الفريمات كاملة
+	upAt      time.Time            // متى نجرب طريقة أخف
+	upTries   int
+	upBusy    bool
+	upDone    chan string
 	mons      []win.Monitor
 	monsAt    time.Time
 	gpus      []win.GPU
@@ -82,6 +92,7 @@ type Engine struct {
 
 func (e *Engine) Start() {
 	e.holds = map[int]time.Time{}
+	e.upDone = make(chan string, 1)
 	e.wake, e.quit, e.done = make(chan struct{}, 1), make(chan struct{}), make(chan struct{})
 	e.loadPipeline()
 	e.cleanBuffer()
@@ -94,10 +105,69 @@ func (e *Engine) Close() {
 	<-e.done
 }
 
+// Keep يحمي أجزاء المقطع من الحذف لين تستدعي Drop، حتى لو طلعت من مدة الريبلاي.
+func (e *Engine) Keep(c *Clip) {
+	e.mu.Lock()
+	if e.kept == nil {
+		e.kept = map[string]bool{}
+	}
+	for _, s := range c.Segments {
+		e.kept[s.Path] = true
+	}
+	e.mu.Unlock()
+	c.Release()
+}
+
+// Drop يحذف الأجزاء المحمية بعد ما انحفظ المقطع.
+func (e *Engine) Drop(c *Clip) {
+	e.mu.Lock()
+	inUse := map[string]bool{} // لسا داخل مدة الريبلاي، وprune يحذفها في وقتها
+	for _, s := range e.segs {
+		inUse[s.Path] = true
+	}
+	var gone []string
+	for _, s := range c.Segments {
+		delete(e.kept, s.Path)
+		if !inUse[s.Path] {
+			gone = append(gone, s.Path)
+		}
+	}
+	alive := e.aliveLocked()
+	e.mu.Unlock()
+	removeParts(gone, alive)
+}
+
+// aliveLocked مجلدات التشغيل اللي ما يجوز تنحذف الآن.
+func (e *Engine) aliveLocked() map[string]bool {
+	alive := map[string]bool{}
+	if e.sess != nil {
+		alive[e.sess.dir] = true
+	}
+	for _, s := range e.segs {
+		alive[filepath.Dir(s.Path)] = true
+	}
+	for p := range e.kept {
+		alive[filepath.Dir(p)] = true
+	}
+	return alive
+}
+
+func removeParts(paths []string, alive map[string]bool) {
+	for _, p := range paths {
+		os.Remove(p)
+		if d := filepath.Dir(p); !alive[d] {
+			os.RemoveAll(d)
+		}
+	}
+}
+
 func (e *Engine) cleanBuffer() {
+	e.mu.Lock()
+	alive := e.aliveLocked()
+	e.mu.Unlock()
 	entries, _ := os.ReadDir(e.BufDir)
 	for _, d := range entries {
-		if d.IsDir() {
+		if d.IsDir() && !alive[filepath.Join(e.BufDir, d.Name())] {
 			os.RemoveAll(filepath.Join(e.BufDir, d.Name()))
 		}
 	}
@@ -186,6 +256,15 @@ func (e *Engine) StartRecording() (time.Time, error) {
 	if e.paused {
 		return time.Time{}, errors.New("الالتقاط موقف مؤقتًا، كمّله أول")
 	}
+	if e.sess != nil && e.sess.lite { // نرجّع الفريمات كاملة قبل ما يبدأ، فيطلع التسجيل ملف واحد
+		e.boostAt = time.Now()
+		for time.Since(e.boostAt) < 6*time.Second && (e.sess == nil || e.sess.lite) {
+			e.mu.Unlock()
+			e.Poke()
+			time.Sleep(30 * time.Millisecond)
+			e.mu.Lock()
+		}
+	}
 	e.recFrom, e.recPaused = time.Now(), 0
 	e.retryAt, e.fails = time.Time{}, 0
 	e.Poke()
@@ -215,8 +294,8 @@ func (e *Engine) StopRecording() (*Clip, error) {
 	return c, nil
 }
 
-// Replay يرجع آخر مدة محددة حتى هذه اللحظة.
-func (e *Engine) Replay(length time.Duration) (*Clip, error) {
+// Replay يرجع آخر مدة محددة حتى هذه اللحظة، ومعها after بعدها. إغلاق cut ينهي الانتظار.
+func (e *Engine) Replay(length, after time.Duration, cut <-chan struct{}) (*Clip, error) {
 	now := time.Now()
 	e.mu.Lock()
 	if e.paused {
@@ -225,7 +304,16 @@ func (e *Engine) Replay(length time.Duration) (*Clip, error) {
 	}
 	id := e.hold(now.Add(-length - 2*time.Second))
 	e.mu.Unlock()
-	c := e.collect(now.Add(-length), now, id)
+	to := now
+	if after > 0 {
+		select {
+		case <-time.After(after):
+		case <-cut:
+		}
+		to = time.Now()
+	}
+	c := e.collect(now.Add(-length), to, id)
+	c.dropLite()
 	if len(c.Segments) == 0 {
 		c.Release()
 		if !e.Config().ReplayEnabled {
@@ -271,6 +359,18 @@ func (e *Engine) collect(from, to time.Time, holdID int) *Clip {
 		}
 	}
 	return c
+}
+
+// dropLite لو فتحت لعبة قبل شوي، المقطع يبدأ من اللعبة وما ينقسم ملفين بفريمات مختلفة.
+func (c *Clip) dropLite() {
+	n := len(c.Segments)
+	lite := func(s Segment) bool { return s.sess != nil && s.sess.lite }
+	for n > 0 && !lite(c.Segments[n-1]) {
+		n--
+	}
+	if n > 0 && len(c.Segments)-n >= 5 {
+		c.Segments = c.Segments[n:]
+	}
 }
 
 // ---------- الدورة الرئيسية ----------
@@ -356,7 +456,7 @@ func (e *Engine) step() {
 		idle = StateSetup
 	case paused:
 		idle = StatePaused
-	case locked:
+	case locked, !recording && win.DisplayOff(): // الشاشة مطفية: ما فيه شيء ينلقط
 		idle = StateLocked
 	case recording:
 	case !c.ReplayEnabled:
@@ -376,11 +476,26 @@ func (e *Engine) step() {
 		e.setState(StateError, "ما لقيت شاشة")
 		return
 	}
+	base := c // الطريقة نختارها بإعدادات المستخدم، والتوفير يغيّر الفريمات فقط
+	baseKey := signature(c, mon, e.gpus) + e.Force()
+	lite := e.lite(c, recording)
+	if lite {
+		c.FPS = liteFPS
+	}
 	key := signature(c, mon, e.gpus) + e.Force()
 
 	if sess != nil && sess.exited() {
 		e.sessionDied(sess)
 		return
+	}
+	select {
+	case id := <-e.upDone:
+		e.upgraded(id, recording)
+		if id != "" && !recording {
+			e.stopSession()
+			sess = nil
+		}
+	default:
 	}
 	if sess != nil && sess.sig != key && !recording { // تغيّرت الإعدادات أو الشاشة
 		e.stopSession()
@@ -392,7 +507,12 @@ func (e *Engine) step() {
 		if sess.next > 0 && e.status.State != StateRunning {
 			e.status.State, e.status.Error, e.fails = StateRunning, "", 0
 		}
+		if sess.next > 0 {
+			e.blindFrom = time.Time{}
+			delete(e.strikes, sess.pipe.ID)
+		}
 		e.mu.Unlock()
+		e.tryLighter(tools, base, mon, recording)
 		// شغال لكن ما يطلع أي جزء: نعيد تشغيله.
 		if ref := maxTime(sess.started, sess.last); time.Since(ref) > 8*time.Second {
 			log.Printf("capture stalled, restarting")
@@ -403,60 +523,93 @@ func (e *Engine) step() {
 	if time.Now().Before(retryAt) {
 		return
 	}
-	e.launch(tools, c, mon, key)
+	e.launch(tools, base, c, mon, baseKey, key, lite)
 }
 
-func (e *Engine) launch(tools ffmpeg.Tools, c config.Config, mon win.Monitor, key string) {
-	if e.fails == 0 {
+func (e *Engine) launch(tools ffmpeg.Tools, base, c config.Config, mon win.Monitor, baseKey, key string, lite bool) {
+	e.mu.Lock()
+	waiting := !e.blindFrom.IsZero()
+	e.mu.Unlock()
+	if e.fails == 0 && !waiting {
 		e.setState(StateStarting, "")
 	}
-	pipeKey := "v5|" + key + "|" + tools.FFmpeg
+	pipeKey := "v5|" + baseKey + "|" + tools.FFmpeg
 	if e.pipeKey != pipeKey {
-		p, err := e.choose(tools, c, mon)
+		p, err := e.choose(tools, base, mon)
+		if errors.Is(err, errScreen) {
+			e.waitScreen()
+			return
+		}
 		if err != nil {
 			e.failed(err.Error())
 			return
 		}
 		e.pipeKey, e.pipe = pipeKey, p
 		e.savePipeline()
+		e.upAt, e.upTries = time.Time{}, 0
 	}
-	s, err := startSession(tools.FFmpeg, e.BufDir, key, e.pipe, c)
+	pipe := e.pipe
+	for _, p := range Pipelines(c, mon, e.gpus) { // نفس الطريقة بالفريمات الحالية
+		if p.ID == pipe.ID {
+			pipe = p
+		}
+	}
+	s, err := startSession(tools.FFmpeg, e.BufDir, key, pipe, c)
 	if err != nil {
 		e.failed(err.Error())
 		return
 	}
+	s.lite = lite
+	if e.upAt.IsZero() {
+		e.upAt = time.Now().Add(lighterAfter[0])
+	}
 	w, h := OutputSize(c.Resolution, mon.W, mon.H)
 	e.mu.Lock()
 	e.sess = s
-	e.status.Pipeline = e.pipe.Label
+	e.status.Pipeline = pipe.Label
 	e.status.Width, e.status.Height, e.status.FPS = w, h, c.FPS
-	e.status.Kbps = e.pipe.Kbps
+	e.status.Kbps, e.status.Lite = pipe.Kbps, lite
 	e.mu.Unlock()
-	log.Printf("capture started: %s %dx%d@%d", e.pipe.ID, w, h, c.FPS)
+	if !waiting {
+		log.Printf("capture started: %s %dx%d@%d", pipe.ID, w, h, c.FPS)
+	}
 }
 
 func (e *Engine) choose(t ffmpeg.Tools, c config.Config, m win.Monitor) (Pipeline, error) {
 	var errs []string
 	list := Pipelines(c, m, e.gpus)
-	if len(e.bad) >= len(list) {
+	skip := 0
+	for _, p := range list {
+		if e.isBad(p.ID) {
+			skip++
+		}
+	}
+	if skip >= len(list) {
 		e.bad = nil
 	}
 	if f := e.Force(); f != "" {
 		sort.SliceStable(list, func(i, j int) bool { return list[i].ID == f && list[j].ID != f })
 	}
 	for _, p := range list {
-		if e.bad[p.ID] {
+		if e.isBad(p.ID) {
 			continue
+		}
+		if !screenReady() {
+			return Pipeline{}, errScreen
 		}
 		select {
 		case <-e.quit:
 			return Pipeline{}, errors.New("closing")
 		default:
 		}
+		began := time.Now().Round(0) // ساعة الجهاز، حتى نعرف لو نام وسط التجربة
 		err := p.test(context.Background(), t.FFmpeg, filepath.Join(e.BufDir, "test"), c.FPS)
 		if err == nil {
 			log.Printf("pipeline selected: %s", p.ID)
 			return p, nil
+		}
+		if e.blind(err.Error()) || time.Now().Round(0).Sub(began) > 30*time.Second {
+			return Pipeline{}, errScreen
 		}
 		log.Printf("pipeline rejected: %v", err)
 		errs = append(errs, err.Error())
@@ -467,18 +620,27 @@ func (e *Engine) choose(t ffmpeg.Tools, c config.Config, m win.Monitor) (Pipelin
 func (e *Engine) sessionDied(s *session) {
 	msg := ffmpeg.Tail(s.stderr.String(), 300)
 	lived := time.Since(s.started)
-	log.Printf("capture exited after %v: %v %s", lived.Round(time.Second), s.err, msg)
 	e.mu.Lock()
 	e.pollLocked()
 	produced := s.next > 0
 	e.sess = nil
+	waiting := !e.blindFrom.IsZero()
 	e.mu.Unlock()
+	if !waiting { // ما نعيد نفس السطر كل 3 ثواني والشاشة مطفية
+		log.Printf("capture exited after %v: %v %s", lived.Round(time.Second), s.err, msg)
+	}
 	if !produced { // الطريقة ما طلّعت شيء: ما نرجع لها، ونختار غيرها
-		if e.bad == nil {
-			e.bad = map[string]bool{}
+		if e.blind(msg) {
+			e.waitScreen()
+			return
 		}
-		e.bad[s.pipe.ID] = true
-		e.pipeKey = ""
+		if e.strikes == nil {
+			e.strikes = map[string]int{}
+		}
+		if e.strikes[s.pipe.ID]++; e.strikes[s.pipe.ID] >= 2 { // مرة وحدة يمكن صدفة: الجهاز يصحى أو اللعبة تبدّل الشاشة
+			e.markBad(s.pipe.ID)
+			e.pipeKey = ""
+		}
 		if msg == "" {
 			msg = "ما وصلت صورة من كرت الشاشة"
 		}
@@ -525,22 +687,16 @@ func (e *Engine) prune(c config.Config) {
 	for n < len(e.segs) && e.segs[n].End.Before(keep) {
 		n++
 	}
-	drop := append([]Segment(nil), e.segs[:n]...)
-	e.segs = append(e.segs[:0], e.segs[n:]...)
-	alive := map[string]bool{}
-	if e.sess != nil {
-		alive[e.sess.dir] = true
-	}
-	for _, s := range e.segs {
-		alive[s.sess.dir] = true
-	}
-	e.mu.Unlock()
-	for _, s := range drop {
-		os.Remove(s.Path)
-		if !alive[s.sess.dir] {
-			os.RemoveAll(s.sess.dir)
+	var drop []string
+	for _, s := range e.segs[:n] {
+		if !e.kept[s.Path] {
+			drop = append(drop, s.Path)
 		}
 	}
+	e.segs = append(e.segs[:0], e.segs[n:]...)
+	alive := e.aliveLocked()
+	e.mu.Unlock()
+	removeParts(drop, alive)
 }
 
 // ---------- الشاشة والطريقة المحفوظة ----------

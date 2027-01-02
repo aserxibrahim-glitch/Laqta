@@ -1,6 +1,8 @@
 // Package win كل التعامل المباشر مع نظام ويندوز: النوافذ، الاختصارات، الأيقونة، الشاشات، والقياسات.
 package win
 
+import "fmt"
+
 // Window معلومات النافذة الأمامية.
 type Window struct {
 	PID        uint32
@@ -65,12 +67,13 @@ const (
 // أوامر قائمة الأيقونة.
 const (
 	CmdOpen = iota + 1
-	CmdSave
 	CmdRecord
 	CmdPause
 	CmdFolder
 	CmdLibrary
 	CmdQuit
+
+	CmdSaveFirst = 100 // + ترتيب الريبلاي
 )
 
 // Shell دورة رسائل ويندوز: اختصارات + أيقونة + إشعارات فوق اللعبة.
@@ -78,10 +81,20 @@ type Shell struct {
 	OnKey func(name string) // ضغط اختصار
 	OnCmd func(cmd int)     // أمر من قائمة الأيقونة
 	Menu  func() (recording, paused bool)
-	Debug func() bool // يخلي الإشعار يظهر في التصوير أثناء الاختبار
+	Saves func() []string // سطور الحفظ في القائمة، واحد لكل ريبلاي
+	Debug func() bool     // يخلي الإشعار يظهر في التصوير أثناء الاختبار
 
 	platform
 }
 
 // كود وسيط (IDs) للاختصارات.
 var hotkeyIDs = map[string]int{"save": 1, "record": 2, "pause": 3, "bookmark": 4, "open": 5, "mic": 6}
+
+// MaxReplays أكثر من كذا ما يبقى له أزرار في الكيبورد أصلًا.
+const MaxReplays = 50
+
+func init() {
+	for i := 2; i <= MaxReplays; i++ {
+		hotkeyIDs[fmt.Sprint("save", i)] = 100 + i
+	}
+}

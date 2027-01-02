@@ -43,6 +43,8 @@ button.line:focus-visible { outline: 0; background: var(--blue-soft); box-shadow
 .strip p { grid-column: 1 / -1; color: var(--muted); font-size: 12.5px; text-align: center; padding: 14px 0; }
 
 .more { padding: 5px 16px 13px 16px; margin-inline-start: 36px; display: grid; gap: 11px; }
+.more .picks { display: grid; gap: 6px; }
+.more .picks .btn { justify-content: space-between; }
 .more .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
 .more .seg { width: 100%; }
 .more .seg button { flex: 1; padding: 4px 3px; font-size: 12.5px; }

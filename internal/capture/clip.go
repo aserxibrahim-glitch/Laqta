@@ -35,6 +35,16 @@ func (c *Clip) Duration() (d time.Duration) {
 	return
 }
 
+// Bytes حجم الأجزاء على القرص، يعني كم يحتاج الملف النهائي تقريبًا.
+func (c *Clip) Bytes() (n int64) {
+	for _, s := range c.Segments {
+		if st, err := os.Stat(s.Path); err == nil {
+			n += st.Size()
+		}
+	}
+	return n
+}
+
 // Offset موقع لحظة معيّنة داخل الكليب بالثواني.
 func (c *Clip) Offset(t time.Time) (float64, bool) {
 	var at time.Duration

@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -26,6 +27,7 @@ const (
 	wmInvoke      = 0x8002
 	wmOpenRequest = 0x8003
 	wmEndSession  = 0x0016
+	wmPower       = 0x0218
 )
 
 type platform struct {
@@ -192,6 +194,9 @@ func (s *Shell) Run() {
 	s.makeFonts()
 	s.taskbarMsg, _, _ = user32.NewProc("RegisterWindowMessageW").Call(uintptr(w16("TaskbarCreated")))
 	s.notify(0)
+	// GUID_CONSOLE_DISPLAY_STATE: ويندوز يبلغنا لما تنطفي الشاشة أو تشتغل.
+	display := syscall.GUID{Data1: 0x6fe69556, Data2: 0x704a, Data3: 0x47a0, Data4: [8]byte{0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}}
+	user32.NewProc("RegisterPowerSettingNotification").Call(s.hwnd, uintptr(unsafe.Pointer(&display)), 0)
 	close(s.ready)
 	procPostMessage.Call(s.hwnd, wmInvoke, 0, 0)
 
@@ -296,6 +301,11 @@ func (s *Shell) SetHotkeys(keys map[string]string) map[string]string {
 	return <-done
 }
 
+var displayOff atomic.Bool
+
+// DisplayOff هل الشاشة مطفية الآن (توفير الطاقة أو غطا اللابتوب).
+func DisplayOff() bool { return displayOff.Load() }
+
 // Toast إشعار صغير فوق اللعبة. kind: 0 عادي، 1 تسجيل، 2 خطأ.
 func (s *Shell) Toast(kind int, title, body string) {
 	s.Invoke(func() {
@@ -385,7 +395,9 @@ func (s *Shell) menu() {
 	add(CmdLibrary, lang.T("المكتبة والإعدادات"))
 	add(CmdFolder, lang.T("مجلد المقاطع"))
 	app.Call(m, 0x800, 0, 0)
-	add(CmdSave, lang.T("احفظ آخر لقطة"))
+	for i, t := range s.Saves() {
+		add(CmdSaveFirst+i, t)
+	}
 	add(CmdRecord, lang.T(pick(rec, "أوقف التسجيل", "ابدأ التسجيل")))
 	add(CmdPause, lang.T(pick(paused, "كمّل الالتقاط", "إيقاف مؤقت")))
 	app.Call(m, 0x800, 0, 0)
@@ -447,6 +459,15 @@ func wndProc(hwnd, message, wp, lp uintptr) uintptr {
 			procShowWindow.Call(hwnd, 0)
 			return 0
 		}
+	case wmPower:
+		if wp == 0x8013 && lp != 0 { // PBT_POWERSETTINGCHANGE، واللي سجلنا له واحد فقط
+			data := *(**struct {
+				Setting   syscall.GUID
+				Len, Data uint32
+			})(unsafe.Pointer(&lp))
+			displayOff.Store(data.Data == 0)
+		}
+		return 1
 	case wmEndSession:
 		if wp != 0 && hwnd == s.hwnd { // الجهاز يطفي: نحفظ أي تسجيل شغال
 			s.OnCmd(CmdQuit)

@@ -13,6 +13,8 @@ Lightweight instant replay and screen recorder for Windows 10 and 11, with a cli
 ## Features
 
 - Instant replay from 5 seconds to 20 minutes, plus normal recording, with shortcuts you choose.
+- Add as many replay shortcuts as you like, each with its own length. A replay can keep going after you press, start at your last bookmark, or go straight to the clipboard.
+- Captures at 30 fps when no game is open to stay light, and returns to your frame rate when one starts.
 - Every game gets its own folder, and so does the desktop.
 - Instant lossless trimming, and compression to 10, 25 or 50 MB.
 - A side panel that opens over the game and never appears in the clip.

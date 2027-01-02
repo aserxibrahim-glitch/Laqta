@@ -227,9 +227,12 @@ func (s *Server) action(r *http.Request) (any, error) {
 	a := s.app
 	switch r.PathValue("name") {
 	case "save":
-		var b struct{ Seconds int }
+		var b struct {
+			Slot    string
+			Seconds int
+		}
 		body(r, &b)
-		id, err := a.SaveReplay(b.Seconds)
+		id, err := a.SaveReplay(b.Slot, b.Seconds)
 		return map[string]string{"clip": id}, err
 	case "record":
 		return nil, a.ToggleRecording()

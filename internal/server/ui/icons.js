@@ -31,6 +31,7 @@ const ICONS = {
   quality: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/>',
   left: '<path d="M14.500 6l-6 6 6 6"/>',
   right: '<path d="M9.500 6l6 6-6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
 const icon = (n) => `<svg viewBox="${n === 'flag' ? '0 0 24 30' : '0 0 24 24'}" aria-hidden="true">${ICONS[n]}</svg>`;

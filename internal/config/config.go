@@ -3,8 +3,10 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"laqta/internal/lang"
@@ -13,7 +15,7 @@ import (
 
 // أسماء الاختصارات المتاحة.
 const (
-	KeySave     = "save"
+	KeySave     = "save" // الريبلاي الأول، والباقي save2 وطالع
 	KeyRecord   = "record"
 	KeyPause    = "pause"
 	KeyBookmark = "bookmark"
@@ -28,23 +30,42 @@ type GameRule struct {
 	IsGame bool   `json:"isGame,omitempty"`
 }
 
+// Replay اختصار ريبلاي واحد. كلهم يقرون من نفس المخزن المؤقت، فزيادتهم ما تزيد الحمل.
+type Replay struct {
+	ID      string `json:"id"`      // اسم الاختصار في Hotkeys
+	Seconds int    `json:"seconds"` // 0 = من آخر علامة حطيتها
+	After   int    `json:"after"`   // يكمّل هالقد بعد الضغطة ثم يحفظ
+	Copy    bool   `json:"copy"`    // ينسخ المقطع للحافظة بعد الحفظ
+}
+
+// replayIDs أسماء اختصارات الريبلاي: save ثم save2 وطالع.
+var replayIDs = func() []string {
+	ids := []string{KeySave}
+	for i := 2; i <= win.MaxReplays; i++ {
+		ids = append(ids, fmt.Sprint(KeySave, i))
+	}
+	return ids
+}()
+
 type Config struct {
 	Language string `json:"language"` // ar | en
 	ClipsDir string `json:"clipsDir"`
 
-	ReplayEnabled bool   `json:"replayEnabled"`
-	ReplaySeconds int    `json:"replaySeconds"`
-	ReplayMode    string `json:"replayMode"` // always | games
+	ReplayEnabled bool     `json:"replayEnabled"`
+	Replays       []Replay `json:"replays"`
+	ReplaySeconds int      `json:"replaySeconds"` // أطول مدة في Replays، وهي اللي نحتفظ فيها
+	ReplayMode    string   `json:"replayMode"`    // always | games
 
-	Resolution  string `json:"resolution"` // native | 1440 | 1080 | 720
-	FPS         int    `json:"fps"`
-	Quality     string `json:"quality"` // low | medium | high | ultra | custom
-	BitrateMbps int    `json:"bitrateMbps"`
-	Codec       string `json:"codec"`    // h264 | hevc | av1
-	Encoder     string `json:"encoder"`  // auto | nvenc | qsv | amf | cpu
-	GPUSaver    bool   `json:"gpuSaver"` // Intel: مرمّز مخصص بحمل أقل وملف أكبر شوي
-	Monitor     int    `json:"monitor"`  // -1 = شاشة اللعبة، وإلا رقم الشاشة
-	Cursor      bool   `json:"cursor"`
+	Resolution   string `json:"resolution"` // native | 1440 | 1080 | 720
+	FPS          int    `json:"fps"`
+	Quality      string `json:"quality"` // low | medium | high | ultra | custom
+	BitrateMbps  int    `json:"bitrateMbps"`
+	Codec        string `json:"codec"`        // h264 | hevc | av1
+	Encoder      string `json:"encoder"`      // auto | nvenc | qsv | amf | cpu
+	DesktopSaver bool   `json:"desktopSaver"` // 30 فريم لين تفتح لعبة
+	GPUSaver     bool   `json:"gpuSaver"`     // Intel: مرمّز مخصص بحمل أقل وملف أكبر شوي
+	Monitor      int    `json:"monitor"`      // -1 = شاشة اللعبة، وإلا رقم الشاشة
+	Cursor       bool   `json:"cursor"`
 
 	SystemAudio   bool   `json:"systemAudio"`
 	SystemVolume  int    `json:"systemVolume"` // اللعبة وباقي البرامج
@@ -84,6 +105,7 @@ func Default() Config {
 		Codec:         "h264",
 		Encoder:       "auto",
 		GPUSaver:      true,
+		DesktopSaver:  true,
 		Monitor:       -1,
 		Cursor:        true,
 		SystemAudio:   true,
@@ -164,6 +186,7 @@ func (c *Config) Normalize() {
 	}
 	oneOf(&c.Language, d.Language, lang.Arabic, lang.English)
 	clamp(&c.ReplaySeconds, 5, 1200, 30)
+	c.normalizeReplays()
 	oneOf(&c.ReplayMode, "always", "always", "games")
 	oneOf(&c.Resolution, "native", "native", "1440", "1080", "720")
 	clamp(&c.FPS, 24, 144, 60)
@@ -185,6 +208,18 @@ func (c *Config) Normalize() {
 	if c.Hotkeys[KeyOpen] == "Alt+Shift+L" { // الافتراضي القديم، قبل الشريط الجانبي
 		c.Hotkeys[KeyOpen] = d.Hotkeys[KeyOpen]
 	}
+	slots := map[string]bool{}
+	for _, r := range c.Replays {
+		slots[r.ID] = true
+	}
+	for _, id := range replayIDs { // اختصار ريبلاي انحذف ما يبقى محجوز
+		if !slots[id] {
+			delete(c.Hotkeys, id)
+			delete(d.Hotkeys, id)
+		} else if _, ok := d.Hotkeys[id]; !ok {
+			d.Hotkeys[id] = ""
+		}
+	}
 	for k, v := range d.Hotkeys {
 		if _, ok := c.Hotkeys[k]; !ok {
 			for _, used := range c.Hotkeys { // اختصار جديد ما ياخذ مكان واحد اختاره المستخدم
@@ -200,6 +235,39 @@ func (c *Config) Normalize() {
 	}
 }
 
+// normalizeReplays يجهّز قائمة الريبلاي، والإعدادات القديمة تبقى بمدتها الوحيدة. الباقي يضيفه المستخدم.
+func (c *Config) normalizeReplays() {
+	if c.Replays == nil {
+		c.Replays = []Replay{{ID: KeySave, Seconds: c.ReplaySeconds}}
+	}
+	list, longest := []Replay{}, 0
+	seen := map[string]bool{}
+	for _, r := range c.Replays {
+		if seen[r.ID] || !slices.Contains(replayIDs, r.ID) {
+			continue
+		}
+		seen[r.ID] = true
+		if r.Seconds != 0 {
+			r.Seconds = min(max(r.Seconds, 5), 1200)
+		}
+		r.After = min(max(r.After, 0), 60)
+		longest = max(longest, r.Seconds)
+		if r.ID == KeySave { // الأساسي أول واحد دايمًا
+			list = append([]Replay{r}, list...)
+		} else {
+			list = append(list, r)
+		}
+	}
+	if !seen[KeySave] {
+		list = append([]Replay{{ID: KeySave, Seconds: 30}}, list...)
+		longest = max(longest, 30)
+	}
+	if longest == 0 { // كلها "من آخر علامة"
+		longest = 300
+	}
+	c.Replays, c.ReplaySeconds = list, longest
+}
+
 // Clone نسخة مستقلة (الخرائط منسوخة أيضًا).
 func (c Config) Clone() Config {
 	hk := make(map[string]string, len(c.Hotkeys))
@@ -211,6 +279,7 @@ func (c Config) Clone() Config {
 		gm[k] = v
 	}
 	c.Hotkeys, c.Games = hk, gm
+	c.Replays = append([]Replay(nil), c.Replays...)
 	return c
 }
 
@@ -227,6 +296,7 @@ func Open(path string) *Store {
 		c := Default()
 		c.Language = lang.Arabic // إعدادات من قبل إضافة الإنجليزي
 		c.VoiceVolume = -1
+		c.Hotkeys = nil // Normalize يكمّل الناقص بدون ما يصطدم باختيار المستخدم
 		if json.Unmarshal(b, &c) == nil {
 			c.ClipsDir = loadedPath(c.ClipsDir)
 			s.cfg = c

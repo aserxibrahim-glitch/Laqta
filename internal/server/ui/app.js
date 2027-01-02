@@ -46,8 +46,8 @@ function renderBar() {
   else if (e.paused) { dot = 'warn'; title = rec ? tr('التسجيل موقف مؤقتًا') : tr('الالتقاط موقف مؤقتًا'); sub = tr('ما ينسجل شيء لين تكمّله'); }
   else if (e.state === 'error') { dot = 'warn'; title = tr('الالتقاط ما اشتغل، نحاول من جديد'); sub = esc(e.error); }
   else if (rec) { dot = 'rec'; title = `${tr('يسجّل الآن')} <span class="num">${clock(e.recSeconds)}</span>`; sub = `${esc(where)} · ${q}`; }
-  else if (e.state === 'running') { dot = 'ok'; title = tr('الريبلاي شغال'); sub = `${esc(where)} · ${q}`; }
-  else if (e.state === 'locked') { title = tr('الجهاز مقفل'); sub = tr('يرجع الالتقاط أول ما تفتحه'); }
+  else if (e.state === 'running') { dot = 'ok'; title = tr('الريبلاي شغال'); sub = `${esc(where)} · ${e.lite ? `<span dir="ltr">${e.height}p ${e.fps}fps</span> · ${tr('توفير لين تفتح لعبة')}` : q}`; }
+  else if (e.state === 'locked') { title = tr('الشاشة مقفلة أو مطفية'); sub = tr('يرجع الالتقاط لحاله أول ما تشتغل'); }
   else if (e.state === 'waiting') { title = tr('ينتظر تفتح لعبة'); sub = tr('الريبلاي يبدأ لحاله مع أول لعبة'); }
   else if (e.state === 'off') { title = tr('الريبلاي مقفل'); sub = tr('تقدر تسجّل يدويًا، أو شغّله من الإعدادات'); }
   else { title = tr('يجهّز الالتقاط…'); sub = tr('يختار أخف طريقة لجهازك'); }
@@ -56,16 +56,16 @@ function renderBar() {
     <button class="btn icon" data-a="bookmark" title="${tr('حط علامة')} ${esc(c.hotkeys.bookmark)}" aria-label="${tr('حط علامة')}" ${e.state === 'running' ? '' : 'disabled'}>${icon('mark')}</button>
     <button class="btn icon" data-a="pause" title="${e.paused ? tr('كمّل') : tr('إيقاف مؤقت')} ${esc(c.hotkeys.pause)}" aria-label="${e.paused ? tr('كمّل الالتقاط') : tr('إيقاف مؤقت')}" ${e.state === 'setup' ? 'disabled' : ''}>${icon(e.paused ? 'play' : 'pause')}</button>
     <button class="btn ${rec ? 'danger main' : 'line'}" data-a="record" ${e.state === 'setup' || (e.paused && !rec) ? 'disabled' : ''}>${icon(rec ? 'stop' : 'rec')} ${rec ? tr('أوقف واحفظ') : tr('ابدأ التسجيل')} ${k('record')}</button>
-    <button class="btn main" data-a="save" ${can && !S.state.saving ? '' : 'disabled'}>${icon('replay')} ${S.state.saving ? tr('يحفظ…') : tr('احفظ آخر ') + length(c.replaySeconds)} ${k('save')}</button>
+    <div class="saves" role="group" aria-label="${tr('احفظ ريبلاي')}">${c.replays.slice(0, 5).map((r, i) => `<button class="btn main" data-a="save" data-slot="${r.id}" title="${tr('احفظ')} ${replayName(r)}${c.hotkeys[r.id] ? ` (${esc(c.hotkeys[r.id])})` : ''}" aria-label="${tr('احفظ')} ${replayName(r)}" ${can && !S.state.saving ? '' : 'disabled'}>${i ? brief(r.seconds) : `${icon('replay')} ${S.state.saving ? tr('يحفظ…') : `${tr('احفظ')} ${r.seconds ? tr('آخر ') + length(r.seconds) : tr('من آخر علامة')}`}`}</button>`).join('')}</div>
     <div id="buffer" class="reel ${rec ? 'rec' : ''}"><i></i></div>`;
   const key = html.replace(/<span class="num">.*?<\/span>/, '');
   if (key !== renderBar.key) {
-    const focus = document.activeElement?.dataset?.a, w = $('#buffer i')?.style.width;
+    const focus = document.activeElement?.closest?.('#bar [data-a]') && `[data-a="${document.activeElement.dataset.a}"]${document.activeElement.dataset.slot ? `[data-slot="${document.activeElement.dataset.slot}"]` : ''}`, w = $('#buffer i')?.style.width;
     $('#bar').innerHTML = html;
     if (w) $('#buffer i').style.width = w;
     renderBar.key = key;
-    $$('#bar [data-a]').forEach((b) => { b.onclick = () => { b.disabled = b.dataset.a === 'save'; act(b.dataset.a).catch(() => {}).finally(() => { renderBar.key = ''; renderBar(); }); }; });
-    if (focus) $(`#bar [data-a="${focus}"]`)?.focus();
+    $$('#bar [data-a]').forEach((b) => { b.onclick = () => { b.disabled = b.dataset.a === 'save'; act(b.dataset.a, b.dataset.slot && { Slot: b.dataset.slot }).catch(() => {}).finally(() => { renderBar.key = ''; renderBar(); }); }; });
+    if (focus) $(`#bar ${focus}`)?.focus();
   } else if (rec) { const n = $('#bar .status .num'); if (n) n.textContent = clock(e.recSeconds); }
   $('#buffer').title = tr('المحفوظ مؤقتًا: ') + Math.round(e.buffered) + tr(' من ') + c.replaySeconds + tr(' ثانية');
   requestAnimationFrame(() => { const i = $('#buffer i'); if (i) i.style.width = Math.min(100, (e.buffered / c.replaySeconds) * 100) + '%'; });
@@ -112,7 +112,7 @@ const Setup = {
 function navigate(n) {
   if (!n || n.seq === S.nav || S.state.engine.state === 'setup') return;
   S.nav = n.seq;
-  if (n.to === 'settings') go('settings');
+  if (n.to.startsWith('settings')) { go('settings'); $(`[data-jump="${n.to.slice(9)}"]`)?.click(); }
   else if (n.to.startsWith('clip:')) loadClips().then(() => go('clip', n.to.slice(5)));
   else go('lib', 'all');
 }

@@ -25,7 +25,7 @@ function setLevel(id, n) {
 
 function render() {
   const { config: c, state: s } = P, e = s.engine, rec = e.recording, on = e.state === 'running';
-  const last = tr('يحفظ آخر ') + length(c.replaySeconds);
+  const first = c.replays[0], last = `${tr('يحفظ')} ${replayName(first)}`;
   const status = e.paused ? tr('الالتقاط موقف مؤقتًا') : e.state === 'error' ? tr('الالتقاط ما اشتغل، نحاول من جديد') : e.state === 'waiting' ? tr('ينتظر تفتح لعبة') : e.state === 'starting' ? tr('يجهّز…') : '';
   const html = `
     <header class="p-head"><img src="icon.png" alt=""><b>${tr('لقطة')}</b>
@@ -38,9 +38,9 @@ function render() {
       <div class="p-sep"></div>
       ${row('record', rec ? 'stop' : 'rec', rec ? `${tr('يسجّل الآن')} <span class="num" data-clock></span>` : tr('التسجيل'), key('record') + (rec ? tr('أوقف واحفظ') : tr('ابدأ')), rec ? '' : 'play', { cls: rec ? 'rec' : '', off: e.paused && !rec })}
       ${row('replay', 'replay', tr('الريبلاي الفوري'), c.replayEnabled ? status || key('save') + last : tr('مقفل'), 'left', { cls: on && c.replayEnabled ? 'live' : '', expands: true })}
-      ${P.open === 'replay' ? `<div class="more"><button class="btn main" data-act="save" ${on && c.replayEnabled && !s.saving ? '' : 'disabled'}>${icon('replay')} ${s.saving ? tr('يحفظ…') : tr('احفظ الآن')}</button>
+      ${P.open === 'replay' ? `<div class="more"><div class="picks">${c.replays.map((r) => `<button class="btn main" data-act="save" data-slot="${r.id}" ${on && c.replayEnabled && !s.saving ? '' : 'disabled'}><span>${s.saving ? tr('يحفظ…') : cap(replayName(r))}</span>${c.hotkeys[r.id] ? `<kbd>${esc(c.hotkeys[r.id])}</kbd>` : ''}</button>`).join('')}</div>
         <div class="opt"><span>${tr('الريبلاي شغال')}</span><input type="checkbox" class="switch" role="switch" data-check="replayEnabled" aria-label="${tr('الريبلاي شغال')}" ${c.replayEnabled ? 'checked' : ''}></div>
-        <label>${tr('مدة الكليب')} ${seg('replaySeconds', [[15, tr('15ث')], [30, tr('30ث')], [60, tr('1د')], [120, tr('2د')], [300, tr('5د')], [600, tr('10د')]])}</label></div>` : ''}
+        <button class="btn line" data-go="settings:keys">${tr('عدّل المدد والاختصارات')}</button></div>` : ''}
       ${row('bookmark', 'mark', tr('علامة على اللحظة'), key('bookmark') + tr('تلقاها على شريط الوقت'), '', { off: !on })}
       ${row('pause', e.paused ? 'play' : 'pause', e.paused ? tr('كمّل الالتقاط') : tr('إيقاف مؤقت'), key('pause') + (e.paused ? tr('يرجع يسجّل') : tr('ما ينسجل شيء لين تكمّله')), '')}
       ${row('quality', 'quality', tr('الجودة'), quality(), 'left', { expands: true })}
@@ -75,7 +75,7 @@ function render() {
 function quality() {
   const c = P.config, e = P.state.engine;
   const res = c.resolution === 'native' ? (e.height ? e.height + 'p' : tr('دقة الشاشة')) : c.resolution + 'p';
-  return `<span class="num">${res} · ${c.fps} fps</span> · ${{ low: tr('خفيفة'), medium: tr('متوسطة'), high: tr('عالية'), ultra: tr('فائقة'), custom: tr('مخصصة') }[c.quality]}`;
+  return `<span class="num">${res} · ${e.lite ? e.fps : c.fps} fps</span> · ${{ low: tr('خفيفة'), medium: tr('متوسطة'), high: tr('عالية'), ultra: tr('فائقة'), custom: tr('مخصصة') }[c.quality]}`;
 }
 
 function strip() {
@@ -99,10 +99,10 @@ document.addEventListener('click', (e) => {
   else if (d.go) open(d.go);
   else if (d.clip) open('clip:' + d.clip);
   else if (d.page) { P.page += +d.page; render(); }
-  else if (d.set) save({ [d.set]: ['fps', 'replaySeconds'].includes(d.set) ? +d.val : d.val });
+  else if (d.set) save({ [d.set]: d.set === 'fps' ? +d.val : d.val });
   else if (d.check) save({ [d.check]: b.checked });
   else if (d.mute) setLevel(d.mute, level(d.mute) ? 0 : P.config[MIX[d.mute][2]] || P.before[d.mute] || 100);
-  else if (d.act) act(d.act).catch(() => {});
+  else if (d.act) act(d.act, d.slot && { Slot: d.slot }).catch(() => {});
   else if (d.row === 'library') open('lib');
   else if (d.row === 'replay' || d.row === 'quality') { P.open = P.open === d.row ? '' : d.row; render(); }
   else if (d.row) act(d.row).catch(() => {});

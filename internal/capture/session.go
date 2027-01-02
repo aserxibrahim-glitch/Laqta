@@ -33,6 +33,7 @@ type session struct {
 	id      string
 	dir     string
 	sig     string
+	lite    bool
 	pipe    Pipeline
 	started time.Time
 	mixer   *audio.Mixer

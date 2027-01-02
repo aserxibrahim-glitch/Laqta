@@ -221,17 +221,47 @@ func (l *Library) getLocked(id string) (Clip, error) {
 }
 
 // NewPath مسار ملف جديد مرتب داخل مجلد اللعبة.
+// الاسم يبقى محجوز لين تستدعي Free، حتى ما ياخذه حفظ ثاني في نفس اللحظة.
 func (l *Library) NewPath(game string, at time.Time) string {
 	game = games.FolderName(game)
-	return Unique(filepath.Join(l.Dir(), game, game+" "+at.Format("2006-01-02 15.04.05")+".mp4"))
+	return reserve(filepath.Join(l.Dir(), game, game+" "+at.Format("2006-01-02 15.04.05")+".mp4"))
+}
+
+// أسماء ملفات ينكتب لها الآن وما ظهرت على القرص للحين.
+var (
+	reservedMu sync.Mutex
+	reserved   = map[string]bool{}
+)
+
+// reserve نفس Unique، ويحجز الاسم لين Free.
+func reserve(path string) string {
+	reservedMu.Lock()
+	defer reservedMu.Unlock()
+	path = uniqueLocked(path)
+	reserved[strings.ToLower(path)] = true
+	return path
+}
+
+// Free يفك حجز الاسم بعد ما يخلص الحفظ أو يفشل.
+func Free(path string) {
+	reservedMu.Lock()
+	delete(reserved, strings.ToLower(path))
+	reservedMu.Unlock()
 }
 
 // Unique يضيف (2) لو الاسم مأخوذ.
 func Unique(path string) string {
+	reservedMu.Lock()
+	defer reservedMu.Unlock()
+	return uniqueLocked(path)
+}
+
+func uniqueLocked(path string) string {
 	ext := filepath.Ext(path)
 	base := strings.TrimSuffix(path, ext)
 	for i := 2; ; i++ {
-		if _, err := os.Stat(path); os.IsNotExist(err) {
+		// أي خطأ يوقف البحث، مو بس "غير موجود": لو القرص ما يرد بيفشل الحفظ نفسه برسالة واضحة.
+		if _, err := os.Stat(path); err != nil && !reserved[strings.ToLower(path)] {
 			return path
 		}
 		path = fmt.Sprintf("%s (%d)%s", base, i, ext)
@@ -341,20 +371,31 @@ func retry(fn func() error) (err error) {
 	return err
 }
 
-// Total حجم كل المقاطع بالبايت.
-func (l *Library) Total() (total int64) {
+// own المقاطع اللي سجلها البرنامج نفسه. فيديوهات المستخدم في نفس المجلد ما لها نوع.
+func (l *Library) own() (out []Clip) {
 	for _, c := range l.List() {
+		if c.Kind != "" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// Total حجم مقاطع البرنامج بالبايت، وهي اللي ينطبق عليها حد المساحة.
+func (l *Library) Total() (total int64) {
+	for _, c := range l.own() {
 		total += c.Size
 	}
 	return total
 }
 
-// Enforce يحذف الأقدم لو تجاوزت المكتبة الحد. المفضلة والمقيّمة ما تنلمس.
+// Enforce يحذف الأقدم لو تجاوزت المكتبة الحد. المفضلة والمقيّمة ما تنلمس،
+// ولا أي فيديو ما سجله البرنامج.
 func (l *Library) Enforce(limit int64) int {
 	if limit <= 0 {
 		return 0
 	}
-	clips := l.List()
+	clips := l.own()
 	var total int64
 	for _, c := range clips {
 		total += c.Size
